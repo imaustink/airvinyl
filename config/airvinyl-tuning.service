@@ -1,0 +1,20 @@
+# Boot-time OS tuning for glitch-free AirPlay streaming from a Raspberry Pi.
+# Install: sudo cp config/airvinyl-tuning.service /etc/systemd/system/
+#          sudo systemctl enable --now airvinyl-tuning
+[Unit]
+Description=airvinyl OS tuning (CPU governor, Wi-Fi power saving, swappiness)
+After=network-pre.target
+Before=turntable-server.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# No CPU frequency scaling jitter
+ExecStart=/bin/sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g"; done'
+# Keep the Wi-Fi radio awake between audio packets (biggest cause of dropouts)
+ExecStart=-/bin/sh -c 'command -v iw >/dev/null && iw dev wlan0 set power_save off'
+# Avoid swapping on low-RAM Pis
+ExecStart=/sbin/sysctl -w vm.swappiness=10
+
+[Install]
+WantedBy=multi-user.target

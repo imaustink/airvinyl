@@ -1,0 +1,303 @@
+//! PCM plumbing between the Bluetooth capture and the AirPlay sender.
+//!
+//! The capture task reads raw bytes from BlueALSA. [`PcmTap`] turns those
+//! bytes into interleaved `i16` frames, measures the signal level (used for
+//! needle-drop / needle-lift detection) and forwards frames to the AirPlay
+//! stream when one is running.
+
+use airplay_client::{LiveFrameSender, LivePcmFrame};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tracing::{debug, info};
+
+/// Sample format of the bytes coming out of BlueALSA.
+#[allow(clippy::enum_variant_names)] // Named after ALSA's S16_LE etc.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SampleFormat {
+    S16Le,
+    /// 24-bit samples in a 4-byte little-endian container.
+    S24Le,
+    S32Le,
+}
+
+impl SampleFormat {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_uppercase().as_str() {
+            "S16_LE" => Some(Self::S16Le),
+            "S24_LE" => Some(Self::S24Le),
+            "S32_LE" => Some(Self::S32Le),
+            _ => None,
+        }
+    }
+
+    pub fn bytes_per_sample(self) -> usize {
+        match self {
+            Self::S16Le => 2,
+            Self::S24Le | Self::S32Le => 4,
+        }
+    }
+
+    /// Bits per sample as written in a WAV header.
+    pub fn wav_bits(self) -> u16 {
+        match self {
+            Self::S16Le => 16,
+            Self::S24Le => 24,
+            Self::S32Le => 32,
+        }
+    }
+
+    fn to_i16(self, b: &[u8]) -> i16 {
+        match self {
+            Self::S16Le => i16::from_le_bytes([b[0], b[1]]),
+            // 24 significant bits in the low 3 bytes; keep the top 16.
+            Self::S24Le => i16::from_le_bytes([b[1], b[2]]),
+            Self::S32Le => i16::from_le_bytes([b[2], b[3]]),
+        }
+    }
+}
+
+/// Stream format of the current capture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PcmFormat {
+    pub sample_format: SampleFormat,
+    pub sample_rate: u32,
+    pub channels: u8,
+}
+
+impl Default for PcmFormat {
+    fn default() -> Self {
+        Self { sample_format: SampleFormat::S16Le, sample_rate: 44_100, channels: 2 }
+    }
+}
+
+impl PcmFormat {
+    pub fn frame_bytes(&self) -> usize {
+        self.sample_format.bytes_per_sample() * self.channels as usize
+    }
+}
+
+/// Signal level meter shared between the capture task and the AirPlay supervisor.
+pub struct SignalMeter {
+    started: Instant,
+    /// Latest chunk level in dBFS, stored as `f32` bits.
+    level_dbfs: AtomicU32,
+    /// Milliseconds since `started` at which the last chunk arrived (0 = never).
+    last_chunk_ms: AtomicU64,
+    /// Milliseconds since `started` at which the level was last above the threshold.
+    last_loud_ms: AtomicU64,
+    threshold_dbfs: f32,
+}
+
+impl SignalMeter {
+    pub fn new(threshold_dbfs: f32) -> Self {
+        Self {
+            started: Instant::now(),
+            level_dbfs: AtomicU32::new((-120.0f32).to_bits()),
+            last_chunk_ms: AtomicU64::new(0),
+            last_loud_ms: AtomicU64::new(0),
+            threshold_dbfs,
+        }
+    }
+
+    fn now_ms(&self) -> u64 {
+        // +1 so that 0 can mean "never".
+        self.started.elapsed().as_millis() as u64 + 1
+    }
+
+    fn record(&self, samples: &[i16]) {
+        if samples.is_empty() {
+            return;
+        }
+        let dbfs = rms_dbfs(samples);
+        let now = self.now_ms();
+        self.level_dbfs.store(dbfs.to_bits(), Ordering::Relaxed);
+        self.last_chunk_ms.store(now, Ordering::Relaxed);
+        if dbfs > self.threshold_dbfs {
+            self.last_loud_ms.store(now, Ordering::Relaxed);
+        }
+    }
+
+    /// Current level in dBFS, or `None` if no audio arrived in the last 2 s.
+    pub fn level_dbfs(&self) -> Option<f32> {
+        let last = self.last_chunk_ms.load(Ordering::Relaxed);
+        if last == 0 || self.now_ms().saturating_sub(last) > 2_000 {
+            return None;
+        }
+        Some(f32::from_bits(self.level_dbfs.load(Ordering::Relaxed)))
+    }
+
+    /// How long the input has been below the threshold (or absent).
+    /// `None` if it has never been above it.
+    pub fn quiet_for(&self) -> Option<Duration> {
+        let last = self.last_loud_ms.load(Ordering::Relaxed);
+        if last == 0 {
+            return None;
+        }
+        Some(Duration::from_millis(self.now_ms().saturating_sub(last)))
+    }
+
+    /// True if music was playing within the last two seconds.
+    pub fn is_active(&self) -> bool {
+        self.quiet_for().is_some_and(|d| d < Duration::from_secs(2))
+    }
+
+    pub fn threshold_dbfs(&self) -> f32 {
+        self.threshold_dbfs
+    }
+}
+
+/// RMS level of interleaved samples in dBFS.
+pub fn rms_dbfs(samples: &[i16]) -> f32 {
+    if samples.is_empty() {
+        return -120.0;
+    }
+    let sum: f64 = samples.iter().map(|&s| (s as f64) * (s as f64)).sum();
+    let rms = (sum / samples.len() as f64).sqrt() / 32768.0;
+    if rms <= 1e-6 {
+        -120.0
+    } else {
+        (20.0 * rms.log10()) as f32
+    }
+}
+
+/// Converts captured bytes to frames and fans them out to the AirPlay stream.
+pub struct PcmTap {
+    sender: Mutex<Option<LiveFrameSender>>,
+    format: Mutex<PcmFormat>,
+    /// Bytes left over from the previous read that didn't make up a whole frame.
+    carry: Mutex<Vec<u8>>,
+    pub meter: SignalMeter,
+    dropped: AtomicU64,
+}
+
+impl PcmTap {
+    pub fn new(threshold_dbfs: f32) -> Arc<Self> {
+        Arc::new(Self {
+            sender: Mutex::new(None),
+            format: Mutex::new(PcmFormat::default()),
+            carry: Mutex::new(Vec::new()),
+            meter: SignalMeter::new(threshold_dbfs),
+            dropped: AtomicU64::new(0),
+        })
+    }
+
+    /// Called by the capture task when a new capture starts.
+    pub fn set_format(&self, format: PcmFormat) {
+        *self.format.lock().unwrap() = format;
+        self.carry.lock().unwrap().clear();
+    }
+
+    pub fn format(&self) -> PcmFormat {
+        *self.format.lock().unwrap()
+    }
+
+    /// Start forwarding frames to an AirPlay stream.
+    pub fn attach(&self, sender: LiveFrameSender) {
+        *self.sender.lock().unwrap() = Some(sender);
+        info!("🔗 Capture attached to AirPlay stream");
+    }
+
+    /// Stop forwarding frames.
+    pub fn detach(&self) {
+        if self.sender.lock().unwrap().take().is_some() {
+            info!("🔌 Capture detached from AirPlay stream");
+        }
+    }
+
+    pub fn is_attached(&self) -> bool {
+        self.sender.lock().unwrap().is_some()
+    }
+
+    pub fn frames_dropped(&self) -> u64 {
+        self.dropped.load(Ordering::Relaxed)
+    }
+
+    /// Feed raw captured bytes.
+    pub fn push(&self, bytes: &[u8]) {
+        let format = self.format();
+        let frame_bytes = format.frame_bytes();
+        let sample_bytes = format.sample_format.bytes_per_sample();
+
+        let samples: Vec<i16> = {
+            let mut carry = self.carry.lock().unwrap();
+            carry.extend_from_slice(bytes);
+            let whole = carry.len() / frame_bytes * frame_bytes;
+            let samples = carry[..whole]
+                .chunks_exact(sample_bytes)
+                .map(|b| format.sample_format.to_i16(b))
+                .collect();
+            carry.drain(..whole);
+            samples
+        };
+        if samples.is_empty() {
+            return;
+        }
+
+        self.meter.record(&samples);
+
+        let guard = self.sender.lock().unwrap();
+        if let Some(sender) = guard.as_ref() {
+            let frame = LivePcmFrame {
+                samples,
+                channels: format.channels,
+                sample_rate: format.sample_rate,
+            };
+            if !sender.try_send(frame) {
+                let n = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
+                if n % 100 == 1 {
+                    debug!("AirPlay live channel full, dropped {} frames so far", n);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn s16_conversion_handles_partial_frames() {
+        let tap = PcmTap::new(-50.0);
+        // Two stereo frames split across reads at odd byte offsets.
+        let bytes: Vec<u8> = [1i16, -1, 1000, -1000]
+            .iter()
+            .flat_map(|s| s.to_le_bytes())
+            .collect();
+        tap.push(&bytes[..3]);
+        assert!(tap.meter.level_dbfs().is_none(), "no whole frame yet");
+        tap.push(&bytes[3..]);
+        assert!(tap.meter.level_dbfs().is_some());
+        assert!(tap.carry.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn s24_keeps_top_bits() {
+        // 0x123456 in a 4-byte container -> top 16 bits 0x1234.
+        assert_eq!(SampleFormat::S24Le.to_i16(&[0x56, 0x34, 0x12, 0x00]), 0x1234);
+        assert_eq!(SampleFormat::S32Le.to_i16(&[0, 0, 0x34, 0x12]), 0x1234);
+    }
+
+    #[test]
+    fn meter_detects_signal_and_silence() {
+        let tap = PcmTap::new(-50.0);
+        let silence = vec![0u8; 4096];
+        tap.push(&silence);
+        assert!(!tap.meter.is_active());
+        assert!(tap.meter.quiet_for().is_none());
+
+        let loud: Vec<u8> = (0..1024)
+            .flat_map(|i| (if i % 2 == 0 { 8000i16 } else { -8000 }).to_le_bytes())
+            .collect();
+        tap.push(&loud);
+        assert!(tap.meter.is_active());
+    }
+
+    #[test]
+    fn rms_of_full_scale_square_is_zero_dbfs() {
+        let s = vec![i16::MAX, i16::MIN + 1, i16::MAX, i16::MIN + 1];
+        assert!(rms_dbfs(&s).abs() < 0.01);
+        assert_eq!(rms_dbfs(&[0, 0]), -120.0);
+    }
+}

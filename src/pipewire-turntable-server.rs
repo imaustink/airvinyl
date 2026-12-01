@@ -1,5 +1,8 @@
+mod airplay;
+mod pcm;
+
 use axum::{
-    extract::State,
+    extract::{FromRef, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response, Html},
     routing::get,
@@ -11,13 +14,13 @@ use tokio::sync::{RwLock, Semaphore};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 use tracing::{info, warn, error};
+use pcm::{PcmFormat, PcmTap, SampleFormat};
 
 const BUFFER_SIZE_MB: usize = 5;
 const BUFFER_SIZE_BYTES: usize = BUFFER_SIZE_MB * 1024 * 1024;
 const MAX_CHUNKS: usize = (BUFFER_SIZE_BYTES / CHUNK_SIZE) + 256; // ~1280 + extra headroom
 const PREBUFFER_PERCENT: f32 = 0.60; // 60% - ~3MB, ~17 seconds
 const PREBUFFER_CHUNKS: usize = (MAX_CHUNKS as f32 * PREBUFFER_PERCENT) as usize; // ~768 chunks
-const MIN_BUFFER_PERCENT: f32 = 0.40; // Unused - kept for reference (hysteresis removed)
 const CHUNK_SIZE: usize = 4096; // Match Python working version
 const SERVER_PORT: u16 = 80;
 
@@ -127,27 +130,52 @@ impl AudioBuffer {
     }
 }
 
-/// Generate WAV header for 44.1kHz 16-bit stereo
-fn wav_header() -> [u8; 44] {
-    [
-        0x52, 0x49, 0x46, 0x46,  // "RIFF"
-        0xFF, 0xFF, 0xFF, 0xFF,  // File size (unknown)
-        0x57, 0x41, 0x56, 0x45,  // "WAVE"
-        0x66, 0x6D, 0x74, 0x20,  // "fmt "
-        0x10, 0x00, 0x00, 0x00,  // fmt chunk size (16)
-        0x01, 0x00,              // Audio format (1 = PCM)
-        0x02, 0x00,              // Channels (2 = stereo)
-        0x44, 0xAC, 0x00, 0x00,  // Sample rate (44100)
-        0x10, 0xB1, 0x02, 0x00,  // Byte rate (176400)
-        0x04, 0x00,              // Block align (4)
-        0x10, 0x00,              // Bits per sample (16)
-        0x64, 0x61, 0x74, 0x61,  // "data"
-        0xFF, 0xFF, 0xFF, 0xFF   // Data size (unknown)
-    ]
+/// Shared state for the HTTP handlers.
+#[derive(Clone)]
+struct AppState {
+    buffer: AudioBuffer,
+    tap: Arc<PcmTap>,
+}
+
+impl FromRef<AppState> for AudioBuffer {
+    fn from_ref(state: &AppState) -> Self {
+        state.buffer.clone()
+    }
+}
+
+impl FromRef<AppState> for Arc<PcmTap> {
+    fn from_ref(state: &AppState) -> Self {
+        state.tap.clone()
+    }
+}
+
+/// Streaming WAV header (unknown length) for the capture's PCM format.
+fn wav_header(format: PcmFormat) -> Vec<u8> {
+    let channels = format.channels as u16;
+    let container_bytes = format.sample_format.bytes_per_sample() as u16;
+    let block_align = channels * container_bytes;
+    let byte_rate = format.sample_rate * block_align as u32;
+    // WAV can't describe 24-in-32 without WAVE_FORMAT_EXTENSIBLE; call it 32-bit.
+    let bits = if format.sample_format == SampleFormat::S24Le { 32 } else { format.sample_format.wav_bits() };
+
+    let mut h = Vec::with_capacity(44);
+    h.extend_from_slice(b"RIFF");
+    h.extend_from_slice(&u32::MAX.to_le_bytes()); // File size (unknown)
+    h.extend_from_slice(b"WAVEfmt ");
+    h.extend_from_slice(&16u32.to_le_bytes()); // fmt chunk size
+    h.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    h.extend_from_slice(&channels.to_le_bytes());
+    h.extend_from_slice(&format.sample_rate.to_le_bytes());
+    h.extend_from_slice(&byte_rate.to_le_bytes());
+    h.extend_from_slice(&block_align.to_le_bytes());
+    h.extend_from_slice(&bits.to_le_bytes());
+    h.extend_from_slice(b"data");
+    h.extend_from_slice(&u32::MAX.to_le_bytes()); // Data size (unknown)
+    h
 }
 
 /// Stream audio endpoint
-async fn stream_audio(State(buffer): State<AudioBuffer>) -> Response {
+async fn stream_audio(State(buffer): State<AudioBuffer>, State(tap): State<Arc<PcmTap>>) -> Response {
     let start_time = Instant::now();
     info!("New client connected for streaming");
 
@@ -159,7 +187,7 @@ async fn stream_audio(State(buffer): State<AudioBuffer>) -> Response {
 
     let audio_stream = async_stream::stream! {
         // Send WAV header first
-        yield Ok::<_, std::io::Error>(Bytes::from(wav_header().to_vec()));
+        yield Ok::<_, std::io::Error>(Bytes::from(wav_header(tap.format())));
 
         let mut chunk_count = 0u64;
         let mut empty_count = 0u32;
@@ -260,10 +288,7 @@ async fn status(State(buffer): State<AudioBuffer>) -> impl IntoResponse {
         "prebuffered": stats.is_prebuffered,
         "server": "running"
     });
-    let actual_chunks = {
-        let buf = buffer.buffer.read().await;
-        buf.len()
-    };    (StatusCode::OK, axum::Json(status))
+    (StatusCode::OK, axum::Json(status))
 }
 
 /// Info endpoint
@@ -279,6 +304,7 @@ async fn info(State(buffer): State<AudioBuffer>) -> Html<String> {
         r#"
         <html><body>
         <h2>🎵 BlueALSA Bluetooth Turntable Audio Server (Rust)</h2>
+        <p><a href="/">← AirPlay controls</a></p>
         <p><strong>Stream URL:</strong> http://[server-ip]:{}/stream</p>
         <p><strong>Status:</strong> <a href="/status">/status</a></p>
         <p><strong>Buffer Fill:</strong> {:.1}% ({:.2}MB / {}MB)</p>
@@ -313,14 +339,16 @@ async fn info(State(buffer): State<AudioBuffer>) -> Html<String> {
     Html(html)
 }
 
-/// Audio capture task using arecord via subprocess
-async fn audio_capture_task(buffer: AudioBuffer) {
+/// Audio capture task: reads PCM from BlueALSA and feeds the HTTP buffer and
+/// the AirPlay output.
+async fn audio_capture_task(buffer: AudioBuffer, tap: Arc<PcmTap>) {
     info!("🎤 Starting BlueALSA audio capture...");
 
     loop {
-        match start_bluealsa_capture(&buffer).await {
+        match start_bluealsa_capture(&buffer, &tap).await {
             Ok(_) => {
-                warn!("Audio capture ended normally, restarting...");
+                warn!("Audio capture ended, restarting in 2s...");
+                tokio::time::sleep(Duration::from_secs(2)).await;
             }
             Err(e) => {
                 error!("❌ Audio capture error: {}, restarting in 5s...", e);
@@ -330,35 +358,119 @@ async fn audio_capture_task(buffer: AudioBuffer) {
     }
 }
 
-async fn start_bluealsa_capture(buffer: &AudioBuffer) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
+
+/// The BlueALSA control CLI: `BLUEALSA_CLI`, else `bluealsa-cli` (BlueALSA ≤ 4.0)
+/// or `bluealsactl` (4.1+), whichever is on PATH.
+fn bluealsa_cli() -> String {
+    if let Ok(cli) = std::env::var("BLUEALSA_CLI") {
+        return cli;
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    for name in ["bluealsa-cli", "bluealsactl"] {
+        if std::env::split_paths(&path).any(|dir| dir.join(name).is_file()) {
+            return name.to_string();
+        }
+    }
+    "bluealsa-cli".to_string()
+}
+
+/// D-Bus path of the A2DP capture PCM: for `BLUETOOTH_MAC` if set, otherwise
+/// the first connected A2DP source.
+async fn find_a2dp_pcm(cli: &str) -> Result<String, BoxError> {
+    if let Some(mac) = get_target_device() {
+        return Ok(format!("/org/bluealsa/hci0/dev_{}/a2dpsnk/source", mac.replace(':', "_")));
+    }
+    let output = tokio::process::Command::new(cli).arg("list-pcms").output().await?;
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .find(|l| l.ends_with("/a2dpsnk/source"))
+        .map(String::from)
+        .ok_or_else(|| "No Bluetooth A2DP source connected (is the turntable paired and on?)".into())
+}
+
+/// Parse `bluealsa-cli info` output for the PCM's format.
+fn parse_pcm_info(info: &str) -> Option<PcmFormat> {
+    let mut format = PcmFormat::default();
+    let mut found = false;
+    for line in info.lines() {
+        let Some((key, value)) = line.split_once(':') else { continue };
+        let first_number = || value.split_whitespace().next().and_then(|v| v.parse::<u32>().ok());
+        match key.trim() {
+            "Format" => {
+                format.sample_format = SampleFormat::parse(value)?;
+                found = true;
+            }
+            "Channels" => format.channels = first_number()? as u8,
+            "Sampling" | "Rate" => format.sample_rate = first_number()?,
+            _ => {}
+        }
+    }
+    found.then_some(format)
+}
+
+/// Optional override for development: a shell command that writes raw PCM in
+/// the format given by `CAPTURE_FORMAT` (default S16_LE), `CAPTURE_RATE` and
+/// `CAPTURE_CHANNELS`, e.g. `ffmpeg -re -i song.flac -f s16le -ar 44100 -ac 2 -`.
+fn capture_override() -> Option<(String, PcmFormat)> {
+    let cmd = std::env::var("CAPTURE_CMD").ok()?;
+    let mut format = PcmFormat::default();
+    if let Some(f) = std::env::var("CAPTURE_FORMAT").ok().and_then(|f| SampleFormat::parse(&f)) {
+        format.sample_format = f;
+    }
+    if let Some(r) = std::env::var("CAPTURE_RATE").ok().and_then(|r| r.parse().ok()) {
+        format.sample_rate = r;
+    }
+    if let Some(c) = std::env::var("CAPTURE_CHANNELS").ok().and_then(|c| c.parse().ok()) {
+        format.channels = c;
+    }
+    Some((cmd, format))
+}
+
+async fn start_bluealsa_capture(buffer: &AudioBuffer, tap: &PcmTap) -> Result<(), BoxError> {
     use tokio::process::Command;
     use tokio::io::AsyncReadExt;
 
-    // Get target MAC address from environment variable (required)
-    let target_mac = get_target_device()
-        .ok_or("BLUETOOTH_MAC environment variable not set. Please configure your Bluetooth device MAC address.")?;
-    info!("✅ Targeting Bluetooth device: {}", target_mac);
+    let mut command;
+    if let Some((cmd, format)) = capture_override() {
+        info!("📡 Capturing from CAPTURE_CMD: {} ({:?})", cmd, format);
+        tap.set_format(format);
+        command = Command::new("sh");
+        command.args(["-c", &cmd]);
+    } else {
+        let cli = bluealsa_cli();
+        let pcm_path = find_a2dp_pcm(&cli).await?;
+        info!("📡 Opening BlueALSA PCM: {}", pcm_path);
 
-    // Build BlueALSA PCM path: /org/bluealsa/hci0/dev_XX_XX_XX_XX_XX_XX/a2dpsnk/source
-    let bluealsa_path = format!(
-        "/org/bluealsa/hci0/dev_{}/a2dpsnk/source",
-        target_mac.replace(':', "_")
-    );
-    
-    info!("📡 Opening BlueALSA PCM: {}", bluealsa_path);
+        let info_out = Command::new(&cli).args(["info", &pcm_path]).output().await?;
+        let format = match parse_pcm_info(&String::from_utf8_lossy(&info_out.stdout)) {
+            Some(f) => f,
+            None => {
+                warn!("Couldn't read PCM format from `{} info`, assuming 16-bit 44.1 kHz stereo", cli);
+                PcmFormat::default()
+            }
+        };
+        info!(
+            "🎚️  Format: {:?}, {} Hz, {} ch",
+            format.sample_format, format.sample_rate, format.channels
+        );
+        tap.set_format(format);
+        command = Command::new(&cli);
+        command.args(["open", &pcm_path]);
+    }
 
-    // Use bluealsa-cli to capture audio directly from BlueALSA
-    let mut child = Command::new("bluealsa-cli")
-        .args(&["open", &bluealsa_path])
+    let mut child = command
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
         .spawn()?;
 
     let mut stdout = child.stdout.take()
         .ok_or("Failed to get stdout")?;
 
     info!("📡 Audio capture started, filling buffer...");
-    
+
     let mut chunk_buf = vec![0u8; CHUNK_SIZE];
     let mut chunk_count = 0u64;
     let mut last_log = Instant::now();
@@ -366,23 +478,22 @@ async fn start_bluealsa_capture(buffer: &AudioBuffer) -> Result<(), Box<dyn std:
     loop {
         match stdout.read(&mut chunk_buf).await {
             Ok(n) if n > 0 => {
+                tap.push(&chunk_buf[..n]);
                 buffer.put(Bytes::copy_from_slice(&chunk_buf[..n])).await;
                 chunk_count += 1;
 
-                if chunk_count % 100 == 0 || last_log.elapsed() > Duration::from_secs(10) {
+                if last_log.elapsed() > Duration::from_secs(10) {
                     let stats = buffer.get_stats().await;
                     let fill = buffer.get_fill_percentage().await;
-                    let actual_chunks = {
-                        let buf = buffer.buffer.read().await;
-                        buf.len()
-                    };
+                    let level = tap.meter.level_dbfs()
+                        .map(|db| format!("{:.0} dBFS", db))
+                        .unwrap_or_else(|| "-".into());
                     info!(
-                        "🔊 Capture | Buffer: {:.1}% ({:.1}MB) | Chunks: {} | In buffer: {}/{}",
+                        "🔊 Capture | Level: {} | HTTP buffer: {:.1}% ({:.1}MB) | Chunks: {}",
+                        level,
                         fill,
                         stats.current_size as f32 / (1024.0 * 1024.0),
                         chunk_count,
-                        actual_chunks,
-                        MAX_CHUNKS
                     );
                     last_log = Instant::now();
                 }
@@ -402,95 +513,87 @@ async fn start_bluealsa_capture(buffer: &AudioBuffer) -> Result<(), Box<dyn std:
     Ok(())
 }
 
-async fn find_bluealsa_device() -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-    use tokio::process::Command;
-
-    // Use bluealsa-aplay to get proper device list with full format
-    let output = Command::new("bluealsa-aplay")
-        .args(&["--list-pcms"])
-        .output()
-        .await?;
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    
-    // Check if specific MAC address is requested
-    let target_device = get_target_device();
-    
-    // Look for bluealsa PCM device line (format: bluealsa:DEV=XX:XX:XX:XX:XX:XX,PROFILE=a2dp,SRV=...)
-    for line in stdout.lines() {
-        let line_trimmed = line.trim();
-        if line_trimmed.starts_with("bluealsa:DEV=") {
-            let device = line_trimmed.to_string();
-            
-            // If target MAC specified, check if this device matches
-            if let Some(ref mac) = target_device {
-                if device.contains(mac) {
-                    let device_info = format!("{} (MAC: {})", device, mac);
-                    info!("Found Bluetooth audio device {}", device_info);
-                    return Ok(device);
-                }
-            } else {
-                // Auto-discover: return first bluealsa device with a2dp profile
-                if device.contains("PROFILE=a2dp") {
-                    info!("Found Bluetooth audio device {} (auto-discovered)", device);
-                    return Ok(device);
-                }
-            }
-        }
-    }
-
-    let error_msg = if target_device.is_some() {
-        format!("Bluetooth device with MAC {} not found in BlueALSA", target_device.unwrap())
-    } else {
-        "No Bluetooth A2DP audio source found in BlueALSA. Is your Bluetooth device connected and music playing?".to_string()
-    };
-    
-    Err(error_msg.into())
+/// Control page: AirPlay speakers, volume, status.
+async fn control_page() -> Html<&'static str> {
+    Html(include_str!("control.html"))
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Initialize tracing
+    // Initialize tracing. RUST_LOG sets the level; the AirPlay library's
+    // per-packet timing logs and mDNS chatter stay quiet unless RUST_LOG
+    // names those crates explicitly.
+    let mut filter = std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into());
+    for (krate, level) in [
+        ("airplay_audio", "error"),
+        ("airplay_timing", "warn"),
+        ("airplay_discovery", "error"),
+        ("mdns_sd", "error"),
+    ] {
+        if !filter.contains(krate) {
+            filter.push_str(&format!(",{krate}={level}"));
+        }
+    }
     tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new(filter))
         .with_target(false)
         .with_thread_ids(false)
         .with_level(true)
         .init();
 
-    info!("🎵 BlueALSA AT-TT Turntable Audio Server (Rust)");
+    info!("🎵 airvinyl: Bluetooth turntable → AirPlay 2 + HTTP");
     info!("============================================================");
+
+    let airplay_config = airplay::Config::from_env();
+    let tap = PcmTap::new(airplay_config.silence_dbfs);
 
     // Create shared audio buffer
     let audio_buffer = AudioBuffer::new();
 
     // Start audio capture task
     let capture_buffer = audio_buffer.clone();
+    let capture_tap = tap.clone();
     tokio::spawn(async move {
-        audio_capture_task(capture_buffer).await;
+        audio_capture_task(capture_buffer, capture_tap).await;
     });
+
+    // Start AirPlay output
+    let airplay_enabled = std::env::var("AIRPLAY_DISABLED").map(|v| v != "1" && v != "true").unwrap_or(true);
+    let airplay_routes = if airplay_enabled {
+        let handle = airplay::spawn(airplay_config, tap.clone())?;
+        airplay::router(handle)
+    } else {
+        info!("AirPlay output disabled by AIRPLAY_DISABLED");
+        Router::new()
+    };
+
+    let state = AppState { buffer: audio_buffer.clone(), tap };
 
     // Build HTTP router
     let app = Router::new()
-        .route("/", get(info))
+        .route("/", get(control_page))
+        .route("/info", get(info))
         .route("/stream", get(stream_audio))
         .route("/stream.wav", get(stream_audio))
         .route("/status", get(status))
-        .with_state(audio_buffer.clone());
+        .with_state(state)
+        .merge(airplay_routes);
 
     // Start HTTP server
-    let addr = format!("0.0.0.0:{}", SERVER_PORT);
+    let port: u16 = std::env::var("HTTP_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(SERVER_PORT);
+    let addr = format!("0.0.0.0:{}", port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    
-    info!("🌐 HTTP server starting on port {}...", SERVER_PORT);
-    info!("📱 Stream URL: http://[server-ip]:{}/stream", SERVER_PORT);
-    info!("📊 Status URL: http://[server-ip]:{}/status", SERVER_PORT);
-    
+
+    info!("🌐 HTTP server on port {}", port);
+    info!("🎛️  Controls:   http://[server-ip]:{}/", port);
+    info!("📱 Stream URL: http://[server-ip]:{}/stream", port);
+
     if let Some(mac) = get_target_device() {
         info!("🎯 Targeting Bluetooth device: {}", mac);
     } else {
         info!("🔍 Auto-discovering first available Bluetooth A2DP source");
     }
-    
+
     info!("");
     info!("🎧 Server is ready!");
     info!("   Press Ctrl+C to stop");
@@ -498,7 +601,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Setup signal handling
     let (tx, rx) = tokio::sync::oneshot::channel();
     let mut tx_opt = Some(tx);
-    
+
     ctrlc::set_handler(move || {
         if let Some(tx) = tx_opt.take() {
             let _ = tx.send(());
@@ -515,4 +618,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     info!("✅ Shutdown complete");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_bluealsa_info() {
+        let info = "Device: /org/bluealsa/hci0/dev_AA_BB/a2dpsnk/source\n\
+                    Transport: A2DP-sink\nMode: source\nFormat: S24_LE\nChannels: 2\nSampling: 48000 Hz\n";
+        let f = parse_pcm_info(info).unwrap();
+        assert_eq!(f.sample_format, SampleFormat::S24Le);
+        assert_eq!(f.sample_rate, 48_000);
+        assert_eq!(f.channels, 2);
+
+        let newer = "Format: S16_LE\nChannels: 2\nRate: 44100 Hz\n";
+        assert_eq!(parse_pcm_info(newer).unwrap().sample_rate, 44_100);
+        assert!(parse_pcm_info("garbage").is_none());
+    }
+
+    #[test]
+    fn wav_header_matches_format() {
+        let h = wav_header(PcmFormat::default());
+        assert_eq!(h.len(), 44);
+        assert_eq!(&h[24..28], &44_100u32.to_le_bytes());
+        assert_eq!(&h[28..32], &176_400u32.to_le_bytes());
+        assert_eq!(&h[34..36], &16u16.to_le_bytes());
+    }
 }
