@@ -2,6 +2,7 @@
 name = "pipewire-turntable-server"
 version = "0.1.0"
 edition = "2021"
+license = "GPL-3.0-or-later"
 
 [[bin]]
 name = "pipewire-turntable-server"
@@ -23,3 +24,10 @@ ctrlc = "3.4"
 
 # System
 libc = "0.2"
+
+# AirPlay 2 sender (GPL-3.0-or-later). Alpha with an unstable API, so every
+# crate is pinned to the same commit; bump them together.
+airplay-client = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7ebf89577f13cba28589f21c4791539f56f6f123" }
+airplay-core = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7ebf89577f13cba28589f21c4791539f56f6f123" }
+airplay-audio = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7ebf89577f13cba28589f21c4791539f56f6f123" }
+airplay-discovery = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7ebf89577f13cba28589f21c4791539f56f6f123" }

@@ -1,18 +1,25 @@
-# 🎵 Bluetooth Audio to Network Streaming Server
+# 🎵 airvinyl: Bluetooth Turntable → AirPlay 2
 
-Turn a Raspberry Pi into a universal Bluetooth audio receiver that streams to your entire network. Connect any Bluetooth device (turntable, phone, speaker) and play the audio on any device with a media player. No special apps or protocols required - just works with VLC, browsers, and any HTTP audio player.
+Turn a Raspberry Pi into a Bluetooth audio receiver that plays straight to your **AirPlay 2 speakers** (HomePod, HomePod mini, AirPlay 2 TVs and speakers), in sync across rooms. Drop the needle and the music starts on your speakers. Lift it and they're released. You don't need a phone, VLC, or anything else in the middle.
+
+The original HTTP WAV stream is still there for VLC, browsers and anything else that plays a URL.
 
 Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 
 **Tested on:** Raspberry Pi 4 (4GB) with Raspberry Pi OS Lite (Debian 13 "Trixie")  
 **Also works on:** Raspberry Pi 3/5, Pi Zero 2 W
 
-**Architecture:** Bluetooth A2DP → BlueALSA → HTTP Server → Network Stream
+**Architecture:** Bluetooth A2DP → BlueALSA → airvinyl → AirPlay 2 speakers (+ HTTP stream)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 ## ✨ Features
 
+- 🛜 **Direct AirPlay 2 output** - Streams to HomePods and other AirPlay 2 speakers using [airplay2-rs](https://github.com/lmcgartland/airplay2-rs). No VLC or Apple device in between.
+- 🏠 **Multi-room sync** - Pick several speakers and they play in sync (PTP timing)
+- 🎶 **Needle-drop auto-start** - Starts streaming when music starts, releases the speakers after the record goes quiet
+- ⏯️ **Speaker controls** - Pausing from the HomePod / Control Center pauses the stream; play resumes it
+- 🎛️ **Web control page** - Pick speakers, set volume, pair an Apple TV, and watch the input level at `http://airvinyl.local/`
 - 🎧 **Universal Bluetooth Receiver** - Pi becomes a Bluetooth audio sink that ANY A2DP device can connect to
 - 🌐 **Network Streaming** - HTTP WAV streams work with VLC, browsers, Foobar2000, and any audio player
 - 🚀 **Rust Performance** - Zero-copy streaming, async I/O, 10-50ms latency (10-50x better than Python)
@@ -31,8 +38,8 @@ Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 **The Solution:** This project turns your Raspberry Pi into a **Bluetooth audio receiver** that:
 1. Appears as "airvinyl" (or your chosen name) when you scan for Bluetooth devices
 2. Accepts audio from your turntable/device via Bluetooth A2DP
-3. Streams that audio over your network as HTTP WAV
-4. Lets you play it on **any device** with a media player (iPad, Mac, PC, etc.)
+3. Sends it straight to the AirPlay 2 speakers you picked, starting when the needle drops
+4. Also serves it as an HTTP WAV stream for any media player (iPad, Mac, PC, etc.)
 5. Shows up automatically in VLC's "Local Network" - no manual URLs needed
 
 **Real-world example:** Connect your AT-TT turntable to the Pi via Bluetooth, then play the vinyl on your iPad with VLC, your Mac with Safari, and your living room PC simultaneously - all from one turntable.
@@ -84,8 +91,9 @@ bluetoothctl trust <DEVICE_MAC>
 # 5. Start the server
 sudo systemctl enable --now turntable-server
 
-# 6. Open VLC → Local Network → "Turntable Audio Stream (airvinyl)"
-# Or visit: http://airvinyl.local/stream
+# 6. Open http://airvinyl.local/ and tick your AirPlay speakers
+#    Drop the needle — the speakers start playing.
+# (HTTP stream still available: VLC → Local Network, or http://airvinyl.local/stream)
 ```
 
 Detailed step-by-step guide below ↓
@@ -542,27 +550,28 @@ Download from GitHub Releases page (coming soon).
 
 ### Step 10: Install Systemd Service
 
-### Step 10: Install Systemd Service
-
 ```bash
 # Create systemd service
 sudo tee /etc/systemd/system/turntable-server.service > /dev/null << 'EOF'
 [Unit]
-Description=Bluetooth Audio to HTTP Streaming Server
-After=network.target bluealsa.service bluetooth.target
-Wants=bluealsa.service
+Description=airvinyl: Bluetooth turntable to AirPlay 2 and HTTP
+After=network-online.target bluealsa.service bluetooth.target
+Wants=network-online.target bluealsa.service
 
 [Service]
 Type=simple
 User=pi
 WorkingDirectory=/home/pi
 Environment="BLUETOOTH_MAC=AA:BB:CC:DD:EE:FF"
+# Optional: speakers to use before you pick them on the web page
+# Environment="AIRPLAY_TARGETS=Living Room,Kitchen"
 Environment="RUST_LOG=info"
 ExecStart=/home/pi/pipewire-turntable-server
 Restart=always
 RestartSec=5
 Nice=-10
-AmbientCapabilities=CAP_NET_BIND_SERVICE
+# Port 80, PTP ports 319/320 (multi-room), real-time audio thread
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_SYS_NICE
 
 [Install]
 WantedBy=multi-user.target
@@ -593,12 +602,46 @@ sudo systemctl status turntable-server
 - `BLUETOOTH_MAC` - **Required**. Replace `AA:BB:CC:DD:EE:FF` with your Bluetooth device's MAC address
 - `User=pi` - Change to your username if different
 - `Nice=-10` - Higher priority for audio processing
-- `AmbientCapabilities=CAP_NET_BIND_SERVICE` - Allows non-root user to bind to port 80
+- `AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_SYS_NICE` - Lets a non-root user bind port 80 and the PTP ports 319/320 (multi-room sync), and run the AirPlay sender thread at real-time priority
 - `After=bluealsa.service` - Wait for BlueALSA to be ready
+- `WorkingDirectory` - Where `airvinyl-settings.json` (your speaker choice and volume) and Apple TV pairing keys (`.airplay_sender_identity_*.json`) are saved
+
+---
+
+### Step 10b: Pick Your AirPlay Speakers
+
+1. Open **http://airvinyl.local/** on any phone or computer on your network.
+2. Wait for the speaker list to load (a few seconds), tick one or more speakers, and press **Use selected speakers**.
+   - One speaker: streams directly, with "Vinyl" shown as Now Playing and pause/play from the speaker.
+   - Several speakers: they play as a synced group. The first one you tick leads the sync.
+3. Drop the needle. Within a couple of seconds the status changes to **Playing** and the speakers start.
+
+**What happens automatically:**
+
+| Situation | What airvinyl does |
+|---|---|
+| Music starts (input above `AIRPLAY_SILENCE_DBFS`) | Connects to your speakers and starts streaming |
+| Record quiet for `AIRPLAY_IDLE_TIMEOUT_SECS` (default 90 s) | Disconnects so the speakers are free for other things. Flipping the record doesn't take that long, so it keeps playing between sides. |
+| You pause on the HomePod / Control Center | Pauses the stream; press play to resume |
+| Someone else AirPlays to the speaker | Steps aside and waits for the needle to lift and drop again (or **Play** on the web page) before reconnecting |
+| Speaker drops off Wi-Fi | Retries after 5 s, 10 s, 20 s, … up to 60 s |
+
+**Apple TV:** Tick it, press **Pair**, and type the 4-digit PIN shown on the TV. You only have to do this once.
+
+**Compatibility:** HomePod / HomePod mini and most AirPlay 2 speakers that accept HomeKit transient pairing work. Some speakers (e.g. Sonos) need Apple's MFi hardware chip for AirPlay. They're shown as "not supported" and can't be ticked. The AirPlay receiver built into macOS currently rejects this sender's pairing. A stereo-paired HomePod set can't be targeted as individual halves. See [airplay2-rs](https://github.com/lmcgartland/airplay2-rs) for the current device list.
+
+**Latency:** Expect about 1–2 seconds from stylus to speaker. That's normal for AirPlay.
 
 ---
 
 ### Step 11: Apply Performance Optimizations
+
+> **Shortcut:** `config/airvinyl-tuning.service` applies the settings the AirPlay sender needs (CPU governor, Wi-Fi power saving off, low swappiness) at every boot:
+> ```bash
+> sudo cp config/airvinyl-tuning.service /etc/systemd/system/
+> sudo systemctl enable --now airvinyl-tuning
+> ```
+> Wi-Fi power saving is the big one. If it's left on, the radio sleeps between packets and the speakers drop out.
 
 These settings ensure smooth, uninterrupted audio streaming with no power-saving interference.
 
@@ -1070,7 +1113,32 @@ curl http://airvinyl.local/status | jq
 ```
 
 ### `GET /`
-HTML info page with server status, buffer info, and usage instructions.
+Control page: AirPlay speakers, volume, status, input level meter.
+
+### `GET /info`
+HTML info page with HTTP stream buffer details.
+
+### AirPlay API
+
+All bodies are JSON. Changes are saved to `airvinyl-settings.json`.
+
+| Method & path | Body | Does |
+|---|---|---|
+| `GET /api/airplay/status` | | Phase (`idle`, `connecting`, `streaming`, `paused`, `standing_by`, `retrying`, `disabled`), connected speakers, input level, last error |
+| `GET /api/airplay/speakers` | | Scans for AirPlay 2 speakers (~4 s) |
+| `POST /api/airplay/targets` | `{"targets": ["Living Room", "Kitchen"]}` | Speakers to stream to (names or device IDs). The first one leads group sync. |
+| `POST /api/airplay/volume` | `{"volume": 0.4}` or `{"volume": null}` | Volume 0–1 applied when streaming. `null` leaves the speakers' volume alone. |
+| `POST /api/airplay/enabled` | `{"enabled": false}` | Turn AirPlay output off/on |
+| `POST /api/airplay/play` | | Start now, even without signal, or resume after a pause |
+| `POST /api/airplay/stop` | | Stop and stand by until the next needle drop |
+| `POST /api/airplay/pair/start` | `{"speaker": "Bedroom Apple TV"}` | Show a pairing PIN on an Apple TV |
+| `POST /api/airplay/pair/finish` | `{"speaker": "...", "pin": "1234"}` | Finish pairing and save the key |
+
+```bash
+curl -s http://airvinyl.local/api/airplay/status | jq
+curl -X POST http://airvinyl.local/api/airplay/targets -H 'Content-Type: application/json' \
+     -d '{"targets": ["Living Room"]}'
+```
 
 ---
 
@@ -1085,9 +1153,27 @@ sudo nano /etc/systemd/system/turntable-server.service
 ```
 
 **Available variables:**
-- `BLUETOOTH_MAC` - **Required**. MAC address of your Bluetooth device (e.g., `AA:BB:CC:DD:EE:FF`)
+- `BLUETOOTH_MAC` - MAC address of your Bluetooth device (e.g., `AA:BB:CC:DD:EE:FF`). If unset, the first connected A2DP source is used.
   - Find your device MAC with: `bluetoothctl devices`
 - `RUST_LOG` - Logging level: `error`, `warn`, `info`, `debug`, `trace`
+- `HTTP_PORT` - HTTP port (default `80`)
+
+**AirPlay:**
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AIRPLAY_TARGETS` | *(none)* | Comma-separated speaker names or device IDs. Only used until you save a choice on the web page. |
+| `AIRPLAY_SILENCE_DBFS` | `-55` | Input level that counts as "music playing" |
+| `AIRPLAY_IDLE_TIMEOUT_SECS` | `90` | Quiet time before the speakers are released |
+| `AIRPLAY_REARM_SECS` | `10` | After stepping aside, a quiet gap this long re-arms needle-drop auto-start |
+| `AIRPLAY_RENDER_DELAY_MS` | `500` | Extra buffering at the speaker for Wi-Fi hiccups |
+| `AIRPLAY_TITLE` / `AIRPLAY_ARTIST` | `Vinyl` / `airvinyl` | Now Playing text (single speaker) |
+| `AIRPLAY_DISABLED` | | `1` to turn off AirPlay entirely (HTTP stream only) |
+| `AIRVINYL_SETTINGS` | `airvinyl-settings.json` | Where web-page choices are saved |
+| `BLUEALSA_CLI` | auto | `bluealsa-cli` or `bluealsactl` |
+
+**Development:**
+- `CAPTURE_CMD` - Shell command that writes raw PCM to stdout, replacing BlueALSA (e.g. `ffmpeg -re -i song.flac -f s16le -ar 44100 -ac 2 -`). Use with `CAPTURE_FORMAT` (`S16_LE`), `CAPTURE_RATE`, and `CAPTURE_CHANNELS`. Lets you run and test the whole thing on a Mac.
 
 **Example:**
 ```ini
@@ -1144,6 +1230,21 @@ ssh pi@airvinyl.local "sudo systemctl restart turntable-server"
 └───────────────────────┬─────────────────────────────────────┘
                         │ Raw PCM Data
 ┌───────────────────────▼─────────────────────────────────────┐
+│  PcmTap: S16/S24/S32 → i16 frames, level meter              │
+│  (needle-drop / needle-lift detection)                      │
+└───────────┬───────────────────────────────────┬─────────────┘
+            │ LivePcmFrame (crossbeam channel)  │ raw bytes
+┌───────────▼─────────────────────┐             │
+│  AirPlay supervisor (airplay2-rs)│             │
+│  • Discovery (mDNS)              │             │
+│  • HomeKit transient pairing     │             │
+│  • ALAC encode, RTP, NTP / PTP   │             │
+│  • Group sync, retry, keepalive  │             │
+└───────────┬─────────────────────┘             │
+            ▼                                   │
+   HomePods / AirPlay 2 speakers                │
+                                                │
+┌───────────────────────────────────────────────▼─────────────┐
 │  Rust HTTP Server (Tokio + Axum)                            │
 │  • 5MB Ring Buffer (VecDeque<Bytes>)                        │
 │  • 60% Prebuffer (prevents initial stuttering)              │
@@ -1544,15 +1645,15 @@ ssh pi@<PI_IP> "sudo systemctl restart turntable-server"
 
 ### Testing on Mac (Development Only)
 
-You can test the server on your Mac (without Bluetooth audio capture):
+Bluetooth capture only works on Linux, but `CAPTURE_CMD` lets you feed in any audio and test everything else on a Mac, including streaming to real AirPlay speakers:
 
 ```bash
-chmod +x build.sh
 ./build.sh
+HTTP_PORT=8080 \
+CAPTURE_CMD='ffmpeg -loglevel quiet -re -i song.flac -f s16le -ar 44100 -ac 2 -' \
 ./target/release/pipewire-turntable-server
+# open http://localhost:8080/ and pick a speaker
 ```
-
-**Note:** This won't capture audio on Mac since it requires Linux PipeWire, but you can test the HTTP server functionality.
 
 ### Configuration Constants
 
@@ -1693,8 +1794,12 @@ Media Player (VLC, browsers, etc.)
 ```
 airvinyl/
 ├── src/
-│   └── pipewire-turntable-server.rs    # Main Rust implementation
+│   ├── pipewire-turntable-server.rs    # Capture, HTTP server, main
+│   ├── airplay.rs                      # AirPlay 2 supervisor + /api/airplay
+│   ├── pcm.rs                          # PCM conversion, level meter, fan-out
+│   └── control.html                    # Web control page (served at /)
 ├── config/
+│   ├── airvinyl-tuning.service         # Boot-time OS tuning for AirPlay
 │   ├── avahi-turntable.service         # mDNS service definition
 │   ├── bluetooth-main.conf.example     # Bluetooth configuration
 │   └── config.example.json             # App configuration template
@@ -1719,7 +1824,9 @@ Contributions welcome! Please:
 
 ## 📄 License
 
-MIT License - see LICENSE file for details
+GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
+
+airvinyl was MIT licensed until AirPlay 2 support was added. It now links [airplay2-rs](https://github.com/lmcgartland/airplay2-rs), which is GPL-3.0-or-later, so the project as a whole is GPL-3.0-or-later.
 
 ---
 
@@ -1742,6 +1849,7 @@ This project has been tested extensively on Raspberry Pi 4 with an Audio Technic
 - [Rust Programming Language](https://www.rust-lang.org/) - For making systems programming accessible
 - [Tokio](https://tokio.rs/) - Async runtime excellence
 - [Axum](https://github.com/tokio-rs/axum) - Clean web framework
+- [airplay2-rs](https://github.com/lmcgartland/airplay2-rs) - Open-source AirPlay 2 sender in Rust
 - [BlueALSA Project](https://github.com/Arkq/bluez-alsa) - Essential A2DP support
 - [BlueZ](http://www.bluez.org/) - Linux Bluetooth stack
 - [Raspberry Pi Foundation](https://www.raspberrypi.org/) - Affordable, capable hardware
@@ -1750,6 +1858,12 @@ This project has been tested extensively on Raspberry Pi 4 with an Audio Technic
 ---
 
 ## ❓ FAQ
+
+**Q: Which AirPlay speakers work?**  
+A: HomePod and HomePod mini, plus speakers and TVs that accept HomeKit transient pairing. Apple TV works after a one-time PIN pairing on the web page. Speakers that need Apple's MFi authentication chip (some Sonos models, for example) can't work with an open-source sender. They're marked "not supported" in the speaker list.
+
+**Q: Do I still need VLC?**  
+A: No. AirPlay goes straight from the Pi to your speakers. The HTTP stream is still there if you want it.
 
 **Q: Why not use PulseAudio/PipeWire directly for Bluetooth?**  
 A: PipeWire doesn't register A2DP profiles with BlueZ's SDP server. Devices querying for audio sinks get "0 services" and refuse to connect. BlueALSA solves this by properly registering the A2DP sink endpoints.
