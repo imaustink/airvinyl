@@ -31,3 +31,4 @@ airplay-client = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7e
 airplay-core = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7ebf89577f13cba28589f21c4791539f56f6f123" }
 airplay-audio = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7ebf89577f13cba28589f21c4791539f56f6f123" }
 airplay-discovery = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7ebf89577f13cba28589f21c4791539f56f6f123" }
+zbus = { version = "6.8.0", default-features = false, features = ["tokio", "proxy"] }

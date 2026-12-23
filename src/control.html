@@ -53,6 +53,9 @@
   input[type=text] { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line);
                      background: var(--bg); color: var(--text); width: 6em; }
   .pair { display: flex; gap: 6px; align-items: center; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag { font-size: 0.75rem; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .tag.ok { color: var(--ok); border-color: currentColor; }
   a { color: var(--accent); }
   code { font-size: 0.9em; }
 </style>
@@ -75,6 +78,27 @@
     <div class="row spread muted" style="margin-top:4px"><span id="levelText">No input</span><span id="quiet"></span></div>
     <div id="note" class="note" hidden></div>
     <div id="error" class="error" hidden></div>
+  </section>
+
+  <section class="card">
+    <div class="row spread">
+      <h2 style="margin:0">Turntable</h2>
+      <div class="row" style="gap:8px">
+        <span id="scanText" class="muted"></span>
+        <button id="scan">Scan</button>
+      </div>
+    </div>
+    <div id="btSource" class="muted" style="margin-top:8px"></div>
+    <p class="muted" style="margin:8px 0 4px">To add a turntable, put it in Bluetooth pairing mode, then Scan and press Pair.
+      Many turntables can also find <b id="btName">airvinyl</b> on their own while it's discoverable.</p>
+    <ul id="btDevices" class="speakers"><li class="muted">Loading…</li></ul>
+    <div id="btBusy" class="note" hidden></div>
+    <div id="btMsg" class="note" hidden></div>
+    <div id="btErr" class="error" hidden></div>
+    <div class="row spread" style="margin-top:12px">
+      <label class="row muted" style="gap:8px"><input id="btDiscoverable" type="checkbox"> Discoverable</label>
+      <label class="row muted" style="gap:8px"><input id="btAll" type="checkbox"> Show all devices <span id="btHidden"></span></label>
+    </div>
   </section>
 
   <section class="card">
@@ -282,8 +306,112 @@ $("volControl").addEventListener("change", (e) => {
   api("/api/airplay/volume", {volume: v}).then(refreshStatus);
 });
 
+// ---- Bluetooth -----------------------------------------------------------
+let bt = null;
+let btTimer = null;
+
+function btLabel(d) { return d.name || d.address; }
+
+function btButton(text, action, d, primary) {
+  const b = document.createElement("button");
+  b.textContent = text;
+  if (primary) b.className = "primary";
+  b.disabled = !!(bt && bt.busy);
+  b.addEventListener("click", async () => {
+    if (action === "forget" && !confirm("Forget " + btLabel(d) + "? You'll need to pair it again.")) return;
+    b.disabled = true;
+    try { await api("/api/bluetooth/device", {address: d.address, action}); }
+    catch (e) { alert(e.message); }
+    refreshBluetooth();
+  });
+  return b;
+}
+
+function renderBluetooth() {
+  const s = bt; if (!s) return;
+  const ul = $("btDevices");
+  ul.innerHTML = "";
+  if (!s.available) {
+    ul.innerHTML = '<li class="error"></li>';
+    ul.firstChild.textContent = s.error || "Bluetooth isn't available";
+    $("scan").disabled = true; $("btDiscoverable").disabled = true;
+    return;
+  }
+  $("scan").disabled = false; $("btDiscoverable").disabled = false;
+  $("btName").textContent = s.adapter.name || "airvinyl";
+  $("btDiscoverable").checked = s.adapter.discoverable;
+  $("btHidden").textContent = s.hidden ? "(" + s.hidden + " hidden)" : "";
+  $("scan").textContent = s.scanning ? "Stop" : "Scan";
+  $("scanText").textContent = s.scanning ? "Scanning… " + (s.scan_secs_left ?? "") + "s" : "";
+  const src = s.devices.find((d) => d.capturing);
+  $("btSource").textContent = src ? "Listening to " + btLabel(src)
+    : s.capturing_from ? "Listening to " + s.capturing_from
+    : "No turntable connected";
+
+  if (!s.devices.length) {
+    ul.innerHTML = '<li class="muted">No Bluetooth audio devices yet. Press Scan.</li>';
+  }
+  const busyAddr = s.busy && s.busy.address;
+  for (const d of s.devices) {
+    const li = document.createElement("li");
+    const text = document.createElement("div");
+    text.style.flex = "1"; text.style.minWidth = "0";
+    const name = document.createElement("div"); name.className = "name"; name.textContent = btLabel(d);
+    const meta = document.createElement("div"); meta.className = "meta";
+    const kind = d.kind === "audio_source" ? "audio source" : d.kind === "audio" ? "audio" : null;
+    meta.textContent = [d.address, kind, d.rssi != null && !d.connected ? d.rssi + " dBm" : null].filter(Boolean).join(" · ");
+    const tags = document.createElement("div"); tags.className = "actions"; tags.style.marginTop = "4px";
+    const tag = (t, ok) => { const e = document.createElement("span"); e.className = "tag" + (ok ? " ok" : ""); e.textContent = t; tags.append(e); };
+    if (d.capturing) tag("receiving audio", true);
+    else if (d.connected) tag("connected", true);
+    if (d.paired) tag("paired");
+    text.append(name, meta);
+    if (tags.childNodes.length) text.append(tags);
+    li.append(text);
+
+    const actions = document.createElement("div"); actions.className = "actions";
+    if (busyAddr === d.address) {
+      const w = document.createElement("span"); w.className = "muted";
+      w.textContent = { pair: "Pairing…", connect: "Connecting…", disconnect: "Disconnecting…", forget: "Forgetting…" }[s.busy.action] || "Working…";
+      actions.append(w);
+    } else if (!d.paired) {
+      actions.append(btButton("Pair", "pair", d, true));
+    } else {
+      actions.append(d.connected ? btButton("Disconnect", "disconnect", d) : btButton("Connect", "connect", d));
+      actions.append(btButton("Forget", "forget", d));
+    }
+    li.append(actions);
+    ul.append(li);
+  }
+  $("btBusy").hidden = !s.busy;
+  if (s.busy) {
+    const dev = s.devices.find((d) => d.address === s.busy.address);
+    $("btBusy").textContent = "Working on " + (dev ? btLabel(dev) : s.busy.address) + "…";
+  }
+  $("btMsg").hidden = !s.message || !!s.busy; $("btMsg").textContent = s.message || "";
+  $("btErr").hidden = !s.last_error || !!s.busy; $("btErr").textContent = s.last_error || "";
+}
+
+async function refreshBluetooth() {
+  clearTimeout(btTimer);
+  try { bt = await api("/api/bluetooth/status" + ($("btAll").checked ? "?all=1" : "")); renderBluetooth(); }
+  catch (e) { bt = null; $("btDevices").innerHTML = '<li class="error"></li>'; $("btDevices").firstChild.textContent = e.message; }
+  // Poll quickly while something is happening.
+  btTimer = setTimeout(refreshBluetooth, bt && (bt.scanning || bt.busy) ? 1500 : 5000);
+}
+
+$("scan").addEventListener("click", async () => {
+  try { await api(bt && bt.scanning ? "/api/bluetooth/scan/stop" : "/api/bluetooth/scan", bt && bt.scanning ? {} : {seconds: 30}); }
+  catch (e) { alert(e.message); }
+  refreshBluetooth();
+});
+$("btDiscoverable").addEventListener("change", (e) =>
+  api("/api/bluetooth/discoverable", {on: e.target.checked}).catch((err) => alert(err.message)).then(refreshBluetooth));
+$("btAll").addEventListener("change", refreshBluetooth);
+
 refreshStatus();
 refreshSpeakers();
+refreshBluetooth();
 setInterval(refreshStatus, 1000);
 </script>
 </body>

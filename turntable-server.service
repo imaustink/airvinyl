@@ -5,16 +5,16 @@ Wants=network-online.target bluealsa.service
 
 [Service]
 Type=simple
-User=dietpi
+User=pi
 # Speaker choice (airvinyl-settings.json) and Apple TV pairing keys are saved here
-WorkingDirectory=/home/dietpi
-# Bluetooth source. Find it with: bluetoothctl devices
-# If unset, the first connected A2DP source is used.
-Environment="BLUETOOTH_MAC=AA:BB:CC:DD:EE:FF"
+WorkingDirectory=/home/pi
+# Pair turntables at http://<pi>/. Audio comes from whichever paired source is
+# connected. Optional: prefer one when several are connected at once.
+# Environment="BLUETOOTH_MAC=AA:BB:CC:DD:EE:FF"
 # Optional: speakers to use until you pick them at http://<pi>/
 # Environment="AIRPLAY_TARGETS=Living Room,Kitchen"
 Environment="RUST_LOG=info"
-ExecStart=/home/dietpi/pipewire-turntable-server
+ExecStart=/home/pi/pipewire-turntable-server
 Restart=always
 RestartSec=5
 Nice=-10

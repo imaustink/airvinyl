@@ -19,7 +19,8 @@ Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 - 🏠 **Multi-room sync** - Pick several speakers and they play in sync (PTP timing)
 - 🎶 **Needle-drop auto-start** - Starts streaming when music starts, releases the speakers after the record goes quiet
 - ⏯️ **Speaker controls** - Pausing from the HomePod / Control Center pauses the stream; play resumes it
-- 🎛️ **Web control page** - Pick speakers, set volume, pair an Apple TV, and watch the input level at `http://airvinyl.local/`
+- 🎛️ **Web control page** - Pair your turntable, pick speakers, set volume, pair an Apple TV, and watch the input level at `http://airvinyl.local/`
+- 🔵 **Bluetooth pairing from the browser** - Scan, pair, connect and forget turntables without SSH. Audio follows whichever paired turntable is connected.
 - 🎧 **Universal Bluetooth Receiver** - Pi becomes a Bluetooth audio sink that ANY A2DP device can connect to
 - 🌐 **Network Streaming** - HTTP WAV streams work with VLC, browsers, Foobar2000, and any audio player
 - 🚀 **Rust Performance** - Zero-copy streaming, async I/O, 10-50ms latency (10-50x better than Python)
@@ -81,17 +82,12 @@ sudo hciconfig hci0 class 0x200414
 # Build and deploy server (cross-compile or on Pi)
 # See "Building" section below for detailed instructions
 
-# 4. Pair your Bluetooth device (it connects TO the Pi)
-bluetoothctl power on
-bluetoothctl discoverable on
-bluetoothctl pairable on
-# Put device in pairing mode, wait for it to connect
-bluetoothctl trust <DEVICE_MAC>
-
-# 5. Start the server
+# 4. Start the server
 sudo systemctl enable --now turntable-server
 
-# 6. Open http://airvinyl.local/ and tick your AirPlay speakers
+# 5. Open http://airvinyl.local/
+#    Turntable: put it in pairing mode, press Scan, then Pair
+#    Speakers:  tick your AirPlay speakers and save
 #    Drop the needle — the speakers start playing.
 # (HTTP stream still available: VLC → Local Network, or http://airvinyl.local/stream)
 ```
@@ -364,6 +360,8 @@ sudo systemctl status bt-agent
 
 ### Step 7: Pair Your Bluetooth Device
 
+> **Easier way:** once the server is running (Step 10), open `http://airvinyl.local/`, put the turntable in pairing mode and use **Scan** → **Pair** in the Turntable card. It pairs, trusts and connects the device for you, and lets you connect, disconnect or forget it later. The manual steps below still work and are useful for troubleshooting.
+
 **Important:** The device connects **TO** the Pi (not the other way around). The Pi is now a Bluetooth audio receiver.
 
 #### Make Pi Discoverable
@@ -562,7 +560,8 @@ Wants=network-online.target bluealsa.service
 Type=simple
 User=pi
 WorkingDirectory=/home/pi
-Environment="BLUETOOTH_MAC=AA:BB:CC:DD:EE:FF"
+# Optional: prefer this turntable when several paired sources are connected
+# Environment="BLUETOOTH_MAC=AA:BB:CC:DD:EE:FF"
 # Optional: speakers to use before you pick them on the web page
 # Environment="AIRPLAY_TARGETS=Living Room,Kitchen"
 Environment="RUST_LOG=info"
@@ -576,14 +575,6 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_SYS_NICE
 [Install]
 WantedBy=multi-user.target
 EOF
-
-# IMPORTANT: Replace AA:BB:CC:DD:EE:FF with your device's MAC address
-# Find your device MAC address:
-bluetoothctl devices
-
-# Edit the service file with your device's actual MAC address:
-sudo nano /etc/systemd/system/turntable-server.service
-# Update the BLUETOOTH_MAC line with your device's MAC
 
 # Reload systemd
 sudo systemctl daemon-reload
@@ -599,7 +590,7 @@ sudo systemctl status turntable-server
 ```
 
 **Service configuration notes:**
-- `BLUETOOTH_MAC` - **Required**. Replace `AA:BB:CC:DD:EE:FF` with your Bluetooth device's MAC address
+- `BLUETOOTH_MAC` - Optional. Audio comes from whichever paired turntable is connected; set this only to prefer one device when several sources are connected at once
 - `User=pi` - Change to your username if different
 - `Nice=-10` - Higher priority for audio processing
 - `AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_SYS_NICE` - Lets a non-root user bind port 80 and the PTP ports 319/320 (multi-room sync), and run the AirPlay sender thread at real-time priority
@@ -1134,6 +1125,16 @@ All bodies are JSON. Changes are saved to `airvinyl-settings.json`.
 | `POST /api/airplay/pair/start` | `{"speaker": "Bedroom Apple TV"}` | Show a pairing PIN on an Apple TV |
 | `POST /api/airplay/pair/finish` | `{"speaker": "...", "pin": "1234"}` | Finish pairing and save the key |
 
+### Bluetooth API
+
+| Method & path | Body | Does |
+|---|---|---|
+| `GET /api/bluetooth/status` | | Adapter state, scan state, devices (`?all=1` includes non-audio devices), which device audio comes from, and the result of the last action |
+| `POST /api/bluetooth/scan` | `{"seconds": 30}` | Look for Classic Bluetooth devices (5–300 s) |
+| `POST /api/bluetooth/scan/stop` | | Stop looking |
+| `POST /api/bluetooth/device` | `{"address": "AA:BB:CC:DD:EE:FF", "action": "pair"}` | `pair` (pair, trust and connect), `connect`, `disconnect` or `forget`. Runs in the background; poll status for the result. |
+| `POST /api/bluetooth/discoverable` | `{"on": true}` | Let turntables find the Pi on their own |
+
 ```bash
 curl -s http://airvinyl.local/api/airplay/status | jq
 curl -X POST http://airvinyl.local/api/airplay/targets -H 'Content-Type: application/json' \
@@ -1153,8 +1154,7 @@ sudo nano /etc/systemd/system/turntable-server.service
 ```
 
 **Available variables:**
-- `BLUETOOTH_MAC` - MAC address of your Bluetooth device (e.g., `AA:BB:CC:DD:EE:FF`). If unset, the first connected A2DP source is used.
-  - Find your device MAC with: `bluetoothctl devices`
+- `BLUETOOTH_MAC` - Optional preferred Bluetooth source (e.g., `AA:BB:CC:DD:EE:FF`), used when several are connected. If unset, audio comes from whichever paired source is connected. Pair devices from the web page.
 - `RUST_LOG` - Logging level: `error`, `warn`, `info`, `debug`, `trace`
 - `HTTP_PORT` - HTTP port (default `80`)
 
@@ -1178,7 +1178,7 @@ sudo nano /etc/systemd/system/turntable-server.service
 **Example:**
 ```ini
 [Service]
-Environment="BLUETOOTH_MAC=AA:BB:CC:DD:EE:FF"  # Replace with your device's MAC
+Environment="AIRPLAY_TARGETS=Living Room,Kitchen"
 Environment="RUST_LOG=info"
 ```
 
@@ -1603,7 +1603,7 @@ HTML info page with current status and connection instructions
 
 ### Runtime Configuration (No rebuild required)
 
-Target a specific Bluetooth device by setting the `BLUETOOTH_MAC` environment variable:
+Pair and switch turntables from the web page. Audio comes from whichever paired source is connected. If you keep several connected at once, prefer one with the `BLUETOOTH_MAC` environment variable:
 
 ```bash
 # Edit the service file
@@ -1617,7 +1617,7 @@ sudo systemctl daemon-reload
 sudo systemctl restart turntable-server
 ```
 
-If `BLUETOOTH_MAC` is not set, the server will auto-discover and use the first available Bluetooth A2DP audio device.
+If `BLUETOOTH_MAC` is not set, or that device isn't connected, the server uses the first connected Bluetooth A2DP source.
 
 ### Building from Source
 
@@ -1869,7 +1869,7 @@ A: No. AirPlay goes straight from the Pi to your speakers. The HTTP stream is st
 A: PipeWire doesn't register A2DP profiles with BlueZ's SDP server. Devices querying for audio sinks get "0 services" and refuse to connect. BlueALSA solves this by properly registering the A2DP sink endpoints.
 
 **Q: Can I use this with multiple Bluetooth devices?**  
-A: Yes! The server auto-discovers the first available A2DP source, or you can target a specific device via `BLUETOOTH_MAC`. However, only one device can stream at a time (Bluetooth limitation).
+A: Yes! Pair each one from the web page. The server plays whichever paired source is connected, or prefers one set via `BLUETOOTH_MAC`. However, only one device can stream at a time (Bluetooth limitation).
 
 **Q: Why HTTP/WAV instead of RTP/RTSP?**  
 A: Simplicity and compatibility. HTTP/WAV works with every media player out of the box, requires no special codecs, and is trivial to debug. For local network streaming, the overhead is negligible.

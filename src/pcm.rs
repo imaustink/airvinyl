@@ -169,6 +169,8 @@ pub struct PcmTap {
     carry: Mutex<Vec<u8>>,
     pub meter: SignalMeter,
     dropped: AtomicU64,
+    /// Bluetooth address of the device being captured, if any.
+    source: Mutex<Option<String>>,
 }
 
 impl PcmTap {
@@ -179,6 +181,7 @@ impl PcmTap {
             carry: Mutex::new(Vec::new()),
             meter: SignalMeter::new(threshold_dbfs),
             dropped: AtomicU64::new(0),
+            source: Mutex::new(None),
         })
     }
 
@@ -186,6 +189,15 @@ impl PcmTap {
     pub fn set_format(&self, format: PcmFormat) {
         *self.format.lock().unwrap() = format;
         self.carry.lock().unwrap().clear();
+    }
+
+    /// Record which Bluetooth device the capture is reading from.
+    pub fn set_source(&self, address: Option<String>) {
+        *self.source.lock().unwrap() = address;
+    }
+
+    pub fn source(&self) -> Option<String> {
+        self.source.lock().unwrap().clone()
     }
 
     pub fn format(&self) -> PcmFormat {

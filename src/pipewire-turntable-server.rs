@@ -1,4 +1,5 @@
 mod airplay;
+mod bluetooth;
 mod pcm;
 
 use axum::{
@@ -24,9 +25,10 @@ const PREBUFFER_CHUNKS: usize = (MAX_CHUNKS as f32 * PREBUFFER_PERCENT) as usize
 const CHUNK_SIZE: usize = 4096; // Match Python working version
 const SERVER_PORT: u16 = 80;
 
-/// Get Bluetooth device MAC from environment or use any available A2DP source
+/// Optional preferred Bluetooth source (`BLUETOOTH_MAC`). Without it, audio
+/// comes from whichever paired device is connected.
 fn get_target_device() -> Option<String> {
-    std::env::var("BLUETOOTH_MAC").ok()
+    std::env::var("BLUETOOTH_MAC").ok().filter(|m| !m.trim().is_empty())
 }
 
 /// High-performance ring buffer for audio data
@@ -320,7 +322,7 @@ async fn info(State(buffer): State<AudioBuffer>) -> Html<String> {
         </ul>
         <p><strong>Configuration:</strong></p>
         <ul>
-            <li>Set BLUETOOTH_MAC env var to target specific device</li>
+            <li>Pair turntables from the control page at <a href="/">/</a></li>
             <li>Otherwise auto-discovers first A2DP Bluetooth source</li>
         </ul>
         </body></html>
@@ -344,18 +346,35 @@ async fn info(State(buffer): State<AudioBuffer>) -> Html<String> {
 async fn audio_capture_task(buffer: AudioBuffer, tap: Arc<PcmTap>) {
     info!("🎤 Starting BlueALSA audio capture...");
 
+    let mut waiting = false;
     loop {
         match start_bluealsa_capture(&buffer, &tap).await {
-            Ok(_) => {
+            Ok(Capture::Ended) => {
+                waiting = false;
                 warn!("Audio capture ended, restarting in 2s...");
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }
+            Ok(Capture::NoSource) => {
+                if !waiting {
+                    info!("⏳ Waiting for a Bluetooth audio source (turn on or pair the turntable)");
+                    waiting = true;
+                }
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
             Err(e) => {
+                waiting = false;
                 error!("❌ Audio capture error: {}, restarting in 5s...", e);
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
         }
     }
+}
+
+enum Capture {
+    /// The capture ran and then the stream ended.
+    Ended,
+    /// No Bluetooth audio source is connected.
+    NoSource,
 }
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -375,19 +394,26 @@ fn bluealsa_cli() -> String {
     "bluealsa-cli".to_string()
 }
 
-/// D-Bus path of the A2DP capture PCM: for `BLUETOOTH_MAC` if set, otherwise
-/// the first connected A2DP source.
-async fn find_a2dp_pcm(cli: &str) -> Result<String, BoxError> {
-    if let Some(mac) = get_target_device() {
-        return Ok(format!("/org/bluealsa/hci0/dev_{}/a2dpsnk/source", mac.replace(':', "_")));
-    }
+/// D-Bus path of the A2DP capture PCM of a connected source: the one for
+/// `BLUETOOTH_MAC` if that is connected, otherwise the first one.
+async fn find_a2dp_pcm(cli: &str) -> Result<Option<String>, BoxError> {
     let output = tokio::process::Command::new(cli).arg("list-pcms").output().await?;
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(str::trim)
-        .find(|l| l.ends_with("/a2dpsnk/source"))
-        .map(String::from)
-        .ok_or_else(|| "No Bluetooth A2DP source connected (is the turntable paired and on?)".into())
+    Ok(pick_a2dp_pcm(&String::from_utf8_lossy(&output.stdout), get_target_device().as_deref()))
+}
+
+fn pick_a2dp_pcm(list: &str, preferred: Option<&str>) -> Option<String> {
+    let sources: Vec<&str> = list.lines().map(str::trim).filter(|l| l.ends_with("/a2dpsnk/source")).collect();
+    let wanted = preferred.map(|m| format!("/dev_{}/", m.trim().replace(':', "_")));
+    wanted
+        .and_then(|w| sources.iter().find(|p| p.to_ascii_uppercase().contains(&w.to_ascii_uppercase())))
+        .or(sources.first())
+        .map(|p| p.to_string())
+}
+
+/// Bluetooth address from a BlueALSA PCM path (`.../dev_F4_04_..._B9/a2dpsnk/source`).
+fn pcm_address(path: &str) -> Option<String> {
+    let dev = path.split('/').find_map(|p| p.strip_prefix("dev_"))?;
+    Some(dev.replace('_', ":"))
 }
 
 /// Parse `bluealsa-cli info` output for the PCM's format.
@@ -428,7 +454,7 @@ fn capture_override() -> Option<(String, PcmFormat)> {
     Some((cmd, format))
 }
 
-async fn start_bluealsa_capture(buffer: &AudioBuffer, tap: &PcmTap) -> Result<(), BoxError> {
+async fn start_bluealsa_capture(buffer: &AudioBuffer, tap: &PcmTap) -> Result<Capture, BoxError> {
     use tokio::process::Command;
     use tokio::io::AsyncReadExt;
 
@@ -440,8 +466,12 @@ async fn start_bluealsa_capture(buffer: &AudioBuffer, tap: &PcmTap) -> Result<()
         command.args(["-c", &cmd]);
     } else {
         let cli = bluealsa_cli();
-        let pcm_path = find_a2dp_pcm(&cli).await?;
+        let Some(pcm_path) = find_a2dp_pcm(&cli).await? else {
+            tap.set_source(None);
+            return Ok(Capture::NoSource);
+        };
         info!("📡 Opening BlueALSA PCM: {}", pcm_path);
+        tap.set_source(pcm_address(&pcm_path));
 
         let info_out = Command::new(&cli).args(["info", &pcm_path]).output().await?;
         let format = match parse_pcm_info(&String::from_utf8_lossy(&info_out.stdout)) {
@@ -510,7 +540,8 @@ async fn start_bluealsa_capture(buffer: &AudioBuffer, tap: &PcmTap) -> Result<()
     }
 
     let _ = child.kill().await;
-    Ok(())
+    tap.set_source(None);
+    Ok(Capture::Ended)
 }
 
 /// Control page: AirPlay speakers, volume, status.
@@ -567,6 +598,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Router::new()
     };
 
+    let bluetooth_routes = bluetooth::router(bluetooth::spawn(tap.clone()));
     let state = AppState { buffer: audio_buffer.clone(), tap };
 
     // Build HTTP router
@@ -577,7 +609,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/stream.wav", get(stream_audio))
         .route("/status", get(status))
         .with_state(state)
-        .merge(airplay_routes);
+        .merge(airplay_routes)
+        .merge(bluetooth_routes);
 
     // Start HTTP server
     let port: u16 = std::env::var("HTTP_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(SERVER_PORT);
@@ -589,9 +622,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     info!("📱 Stream URL: http://[server-ip]:{}/stream", port);
 
     if let Some(mac) = get_target_device() {
-        info!("🎯 Targeting Bluetooth device: {}", mac);
+        info!("🎯 Preferring Bluetooth device {} when it's connected", mac);
     } else {
-        info!("🔍 Auto-discovering first available Bluetooth A2DP source");
+        info!("🔍 Capturing from whichever paired Bluetooth source connects");
     }
 
     info!("");
@@ -636,6 +669,20 @@ mod tests {
         let newer = "Format: S16_LE\nChannels: 2\nRate: 44100 Hz\n";
         assert_eq!(parse_pcm_info(newer).unwrap().sample_rate, 44_100);
         assert!(parse_pcm_info("garbage").is_none());
+    }
+
+    #[test]
+    fn picks_preferred_pcm_when_connected() {
+        let list = "/org/bluealsa/hci0/dev_11_22_33_44_55_66/a2dpsnk/source\n\
+                    /org/bluealsa/hci0/dev_F4_04_4C_1A_E5_B9/a2dpsnk/source\n\
+                    /org/bluealsa/hci0/dev_F4_04_4C_1A_E5_B9/a2dpsrc/sink\n";
+        let first = "/org/bluealsa/hci0/dev_11_22_33_44_55_66/a2dpsnk/source";
+        let tt = "/org/bluealsa/hci0/dev_F4_04_4C_1A_E5_B9/a2dpsnk/source";
+        assert_eq!(pick_a2dp_pcm(list, None).as_deref(), Some(first));
+        assert_eq!(pick_a2dp_pcm(list, Some("f4:04:4c:1a:e5:b9")).as_deref(), Some(tt));
+        assert_eq!(pick_a2dp_pcm(list, Some("AA:AA:AA:AA:AA:AA")).as_deref(), Some(first));
+        assert_eq!(pick_a2dp_pcm("", None), None);
+        assert_eq!(pcm_address(tt).as_deref(), Some("F4:04:4C:1A:E5:B9"));
     }
 
     #[test]
