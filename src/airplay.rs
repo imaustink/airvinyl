@@ -32,7 +32,11 @@ use tokio::sync::{mpsc, Mutex, RwLock};
 use tracing::{debug, error, info, warn};
 
 /// How many live PCM frames (~23 ms each) to buffer between capture and sender.
-const LIVE_CHANNEL_FRAMES: usize = 64;
+/// Queue between capture and the AirPlay streamer, in `pcm::SEND_CHUNK`
+/// (20 ms) frames: ~2 s of slack for Wi-Fi and scheduling hiccups.
+const LIVE_CHANNEL_FRAMES: usize = 100;
+/// How often to log stream health while playing.
+const HEALTH_LOG_EVERY: Duration = Duration::from_secs(30);
 const FEEDBACK_EVERY: Duration = Duration::from_secs(2);
 const FEEDBACK_FAILURES_BEFORE_RECONNECT: u32 = 3;
 const SCAN_TIMEOUT: Duration = Duration::from_secs(4);
@@ -148,6 +152,19 @@ pub struct Status {
     pub quiet_secs: Option<f64>,
     pub frames_dropped: u64,
     pub retry_in_secs: Option<f64>,
+    /// Stream health for the current session, if streaming.
+    pub stream: Option<StreamHealth>,
+}
+
+/// Counters from the AirPlay streamer. Rising `underruns` means audio isn't
+/// reaching the sender in time (local); rising `retransmits_requested` means
+/// packets are getting lost on the way to the speakers (Wi-Fi).
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq)]
+pub struct StreamHealth {
+    pub packets_sent: u64,
+    pub underruns: u64,
+    pub retransmits_requested: u64,
+    pub retransmits_sent: u64,
 }
 
 enum Command {
@@ -264,6 +281,24 @@ impl Session {
         }
     }
 
+    fn health(&self) -> StreamHealth {
+        let snap = match self {
+            Session::Single { conn, .. } => {
+                let mut s = conn.stream_stats().snapshot();
+                s.packets_sent = conn.streamer_packets_sent();
+                s.underruns = conn.streamer_underruns();
+                s
+            }
+            Session::Group { client, .. } => client.stats_snapshot(),
+        };
+        StreamHealth {
+            packets_sent: snap.packets_sent,
+            underruns: snap.underruns,
+            retransmits_requested: snap.rtx_requested,
+            retransmits_sent: snap.rtx_fulfilled,
+        }
+    }
+
     async fn set_volume(&mut self, volume: f32) -> airplay_core::Result<()> {
         match self {
             Session::Single { conn, .. } => conn.set_volume(volume).await,
@@ -346,6 +381,8 @@ struct Supervisor {
     feedback_failures: u32,
     retry_at: Option<Instant>,
     retry_attempts: u32,
+    /// Last logged health and when, for periodic deltas while streaming.
+    health_logged: (Instant, StreamHealth, u64),
 }
 
 enum Wake {
@@ -403,6 +440,7 @@ impl Supervisor {
             silence_threshold_dbfs: meter.threshold_dbfs(),
             quiet_secs: meter.quiet_for().map(|d| d.as_secs_f64()),
             frames_dropped: self.tap.frames_dropped(),
+            stream: self.session.as_ref().map(Session::health),
             retry_in_secs: self
                 .retry_at
                 .map(|t| t.saturating_duration_since(Instant::now()).as_secs_f64()),
@@ -412,6 +450,10 @@ impl Supervisor {
     fn set_phase(&mut self, phase: Phase, note: impl Into<Option<String>>) {
         if self.phase != phase {
             info!("🛜 AirPlay: {:?} → {:?}", self.phase, phase);
+            if phase == Phase::Streaming && self.phase != Phase::Paused {
+                // New session: health counters start from zero.
+                self.health_logged = (Instant::now(), StreamHealth::default(), self.tap.frames_dropped());
+            }
         }
         self.phase = phase;
         self.note = note.into();
@@ -442,8 +484,9 @@ impl Supervisor {
                 self.settings.volume = volume.map(|v| v.clamp(0.0, 1.0));
                 self.settings.save(&self.config);
                 if let (Some(v), Some(session)) = (self.settings.volume, self.session.as_mut()) {
-                    if let Err(e) = session.set_volume(v).await {
-                        warn!("Setting volume failed: {}", e);
+                    match session.set_volume(v).await {
+                        Ok(()) => info!("🔉 Volume {:.0}%", v * 100.0),
+                        Err(e) => warn!("Setting volume failed: {}", e),
                     }
                 }
             }
@@ -521,6 +564,7 @@ impl Supervisor {
                     self.set_phase(Phase::Idle, None);
                     return;
                 }
+                self.log_health();
                 if Instant::now() >= self.feedback_due {
                     self.feedback_due = Instant::now() + FEEDBACK_EVERY;
                     let Some(session) = self.session.as_mut() else { return };
@@ -540,6 +584,30 @@ impl Supervisor {
                 }
             }
         }
+    }
+
+    /// Every `HEALTH_LOG_EVERY` while streaming, log what went wrong since the
+    /// last line, so crackles can be traced to a cause from the journal.
+    fn log_health(&mut self) {
+        let Some(session) = self.session.as_ref() else { return };
+        let (at, prev, prev_dropped) = self.health_logged;
+        if at.elapsed() < HEALTH_LOG_EVERY {
+            return;
+        }
+        let now = session.health();
+        let dropped = self.tap.frames_dropped();
+        // Counters restart with each session.
+        let base = if now.packets_sent < prev.packets_sent { StreamHealth::default() } else { prev };
+        info!(
+            "📈 Last {:?}: {} packets sent, {} underruns, {} retransmits requested ({} sent), {} capture chunks dropped",
+            at.elapsed().as_secs(),
+            now.packets_sent - base.packets_sent,
+            now.underruns.saturating_sub(base.underruns),
+            now.retransmits_requested.saturating_sub(base.retransmits_requested),
+            now.retransmits_sent.saturating_sub(base.retransmits_sent),
+            dropped - prev_dropped,
+        );
+        self.health_logged = (Instant::now(), now, dropped);
     }
 
     async fn on_receiver_event(&mut self, event: Option<ReceiverEvent>) {
@@ -755,6 +823,7 @@ pub fn spawn(config: Config, tap: Arc<PcmTap>) -> airplay_core::Result<AirPlayHa
         silence_threshold_dbfs: config.silence_dbfs,
         quiet_secs: None,
         frames_dropped: 0,
+        stream: None,
         retry_in_secs: None,
     }));
     let supervisor = Supervisor {
@@ -770,6 +839,7 @@ pub fn spawn(config: Config, tap: Arc<PcmTap>) -> airplay_core::Result<AirPlayHa
         note: None,
         feedback_due: Instant::now(),
         feedback_failures: 0,
+        health_logged: (Instant::now(), StreamHealth::default(), 0),
         retry_at: None,
         retry_attempts: 0,
     };

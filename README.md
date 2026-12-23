@@ -629,7 +629,10 @@ sudo systemctl status turntable-server
 
 > **Shortcut:** `config/airvinyl-tuning.service` applies the settings the AirPlay sender needs (CPU governor, Wi-Fi power saving off, low swappiness) at every boot:
 > ```bash
+> sudo apt install -y iw
 > sudo cp config/airvinyl-tuning.service /etc/systemd/system/
+> sudo cp config/airvinyl-wifi-powersave.conf /etc/NetworkManager/conf.d/
+> sudo systemctl reload NetworkManager
 > sudo systemctl enable --now airvinyl-tuning
 > ```
 > Wi-Fi power saving is the big one. If it's left on, the radio sleeps between packets and the speakers drop out.
@@ -1800,6 +1803,7 @@ airvinyl/
 │   └── control.html                    # Web control page (served at /)
 ├── config/
 │   ├── airvinyl-tuning.service         # Boot-time OS tuning for AirPlay
+│   ├── airvinyl-wifi-powersave.conf    # NetworkManager: keep Wi-Fi power saving off
 │   ├── avahi-turntable.service         # mDNS service definition
 │   ├── bluetooth-main.conf.example     # Bluetooth configuration
 │   └── config.example.json             # App configuration template

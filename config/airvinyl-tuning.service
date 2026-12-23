@@ -3,7 +3,9 @@
 #          sudo systemctl enable --now airvinyl-tuning
 [Unit]
 Description=airvinyl OS tuning (CPU governor, Wi-Fi power saving, swappiness)
-After=network-pre.target
+# After Wi-Fi is up, so the power-saving setting sticks.
+After=network-online.target
+Wants=network-online.target
 Before=turntable-server.service
 
 [Service]
@@ -11,7 +13,9 @@ Type=oneshot
 RemainAfterExit=yes
 # No CPU frequency scaling jitter
 ExecStart=/bin/sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g"; done'
-# Keep the Wi-Fi radio awake between audio packets (biggest cause of dropouts)
+# Keep the Wi-Fi radio awake between audio packets (biggest cause of dropouts).
+# Needs the `iw` package; config/airvinyl-wifi-powersave.conf keeps it off
+# across reconnects on NetworkManager systems.
 ExecStart=-/bin/sh -c 'command -v iw >/dev/null && iw dev wlan0 set power_save off'
 # Avoid swapping on low-RAM Pis
 ExecStart=/sbin/sysctl -w vm.swappiness=10

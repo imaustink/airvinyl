@@ -161,9 +161,18 @@ pub fn rms_dbfs(samples: &[i16]) -> f32 {
     }
 }
 
+/// How much audio to collect before handing it to the AirPlay stream.
+///
+/// BlueALSA returns small reads (~3 ms). The stream's queue holds a fixed
+/// number of frames, not a fixed duration, so sending each read on its own
+/// left only ~0.2 s of slack before audio was dropped.
+pub const SEND_CHUNK: Duration = Duration::from_millis(20);
+
 /// Converts captured bytes to frames and fans them out to the AirPlay stream.
 pub struct PcmTap {
     sender: Mutex<Option<LiveFrameSender>>,
+    /// Samples collected for the next frame sent to the AirPlay stream.
+    pending: Mutex<Vec<i16>>,
     format: Mutex<PcmFormat>,
     /// Bytes left over from the previous read that didn't make up a whole frame.
     carry: Mutex<Vec<u8>>,
@@ -177,6 +186,7 @@ impl PcmTap {
     pub fn new(threshold_dbfs: f32) -> Arc<Self> {
         Arc::new(Self {
             sender: Mutex::new(None),
+            pending: Mutex::new(Vec::new()),
             format: Mutex::new(PcmFormat::default()),
             carry: Mutex::new(Vec::new()),
             meter: SignalMeter::new(threshold_dbfs),
@@ -206,12 +216,14 @@ impl PcmTap {
 
     /// Start forwarding frames to an AirPlay stream.
     pub fn attach(&self, sender: LiveFrameSender) {
+        self.pending.lock().unwrap().clear();
         *self.sender.lock().unwrap() = Some(sender);
         info!("🔗 Capture attached to AirPlay stream");
     }
 
     /// Stop forwarding frames.
     pub fn detach(&self) {
+        self.pending.lock().unwrap().clear();
         if self.sender.lock().unwrap().take().is_some() {
             info!("🔌 Capture detached from AirPlay stream");
         }
@@ -250,6 +262,16 @@ impl PcmTap {
 
         let guard = self.sender.lock().unwrap();
         if let Some(sender) = guard.as_ref() {
+            let chunk = format.sample_rate as usize * SEND_CHUNK.as_millis() as usize / 1000
+                * format.channels as usize;
+            let samples = {
+                let mut pending = self.pending.lock().unwrap();
+                pending.extend_from_slice(&samples);
+                if pending.len() < chunk {
+                    return;
+                }
+                std::mem::take(&mut *pending)
+            };
             let frame = LivePcmFrame {
                 samples,
                 channels: format.channels,
@@ -304,6 +326,21 @@ mod tests {
             .collect();
         tap.push(&loud);
         assert!(tap.meter.is_active());
+    }
+
+    #[test]
+    fn small_reads_are_batched_into_chunks() {
+        let tap = PcmTap::new(-50.0);
+        let (sender, decoder) = airplay_client::LiveAudioDecoder::create_pair(44_100, 2, 4);
+        tap.attach(sender);
+        // 3 ms reads (132 stereo frames), like BlueALSA's.
+        let read = vec![0u8; 132 * 4];
+        for _ in 0..20 {
+            tap.push(&read);
+        }
+        // 60 ms of audio in 20 ms chunks fills 3 slots, not 20.
+        assert_eq!(tap.frames_dropped(), 0);
+        drop(decoder);
     }
 
     #[test]

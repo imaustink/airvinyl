@@ -76,6 +76,15 @@
     <div id="connected" class="muted"></div>
     <div class="meter" title="Input level"><div id="level"></div><span id="thresh" class="thresh"></span></div>
     <div class="row spread muted" style="margin-top:4px"><span id="levelText">No input</span><span id="quiet"></span></div>
+    <div class="row" style="margin-top:14px">
+      <span class="muted" aria-hidden="true">Vol</span>
+      <input id="volume" type="range" min="0" max="100" step="1" aria-label="Speaker volume">
+      <span id="volText" class="muted" style="width:3em;text-align:right"></span>
+    </div>
+    <label class="row muted" style="margin-top:6px;gap:8px;font-size:0.85rem">
+      <input id="volControl" type="checkbox"> Control speaker volume (set it when playback starts and while playing)
+    </label>
+    <div id="health" class="muted" style="margin-top:8px;font-size:0.8rem" hidden></div>
     <div id="note" class="note" hidden></div>
     <div id="error" class="error" hidden></div>
   </section>
@@ -115,17 +124,6 @@
   </section>
 
   <section class="card">
-    <h2>Volume</h2>
-    <div class="row">
-      <input id="volume" type="range" min="0" max="100" step="1" aria-label="Volume">
-      <span id="volText" class="muted" style="width:3em;text-align:right"></span>
-    </div>
-    <label class="row muted" style="margin-top:8px;gap:8px">
-      <input id="volControl" type="checkbox"> Set speaker volume when streaming starts
-    </label>
-  </section>
-
-  <section class="card">
     <h2>Other</h2>
     <label class="row" style="gap:8px"><input id="enabled" type="checkbox"> AirPlay output on</label>
     <p class="muted" style="margin:12px 0 0">
@@ -150,6 +148,8 @@ let status = null;
 let speakers = [];
 let selection = null;   // ordered list of speaker names chosen in the UI (null = untouched)
 let volumeDragging = false;
+let volumeSentAt = 0;       // when we last sent a volume, so polls don't snap the slider back
+let volumeTimer = null;
 
 async function api(path, body) {
   const opts = body === undefined ? {} : {
@@ -183,11 +183,16 @@ function renderStatus() {
   $("note").hidden = !note; $("note").textContent = note;
   $("error").hidden = !s.last_error; $("error").textContent = s.last_error || "";
   $("enabled").checked = s.enabled;
-  if (!volumeDragging) {
+  if (!volumeDragging && Date.now() - volumeSentAt > 1500) {
     $("volControl").checked = s.volume != null;
     if (s.volume != null) $("volume").value = Math.round(s.volume * 100);
-    $("volume").disabled = s.volume == null;
     $("volText").textContent = s.volume == null ? "—" : Math.round(s.volume * 100) + "%";
+  }
+  const h = s.stream;
+  $("health").hidden = !h || s.phase !== "streaming";
+  if (h) {
+    $("health").textContent = "Stream: " + h.packets_sent + " packets · " + h.underruns + " underruns · " +
+      h.retransmits_requested + " resent over Wi-Fi · " + s.frames_dropped + " capture drops";
   }
 }
 
@@ -296,12 +301,26 @@ $("save").addEventListener("click", async () => {
 $("play").addEventListener("click", () => api("/api/airplay/play", {}).then(refreshStatus).catch((e) => alert(e.message)));
 $("stop").addEventListener("click", () => api("/api/airplay/stop", {}).then(refreshStatus).catch((e) => alert(e.message)));
 $("enabled").addEventListener("change", (e) => api("/api/airplay/enabled", {enabled: e.target.checked}).then(refreshStatus));
-$("volume").addEventListener("input", (e) => { volumeDragging = true; $("volText").textContent = e.target.value + "%"; });
-$("volume").addEventListener("change", async (e) => {
-  await api("/api/airplay/volume", {volume: e.target.value / 100}).catch((err) => alert(err.message));
-  volumeDragging = false; refreshStatus();
+// Send the volume while dragging (at most ~6 times a second) so playing
+// speakers follow the slider, and once more when it's released.
+function sendVolume() {
+  volumeTimer = null;
+  volumeSentAt = Date.now();
+  $("volControl").checked = true;
+  return api("/api/airplay/volume", {volume: Number($("volume").value) / 100}).catch((err) => alert(err.message));
+}
+$("volume").addEventListener("input", (e) => {
+  volumeDragging = true;
+  $("volText").textContent = e.target.value + "%";
+  if (!volumeTimer) volumeTimer = setTimeout(sendVolume, 150);
+});
+$("volume").addEventListener("change", async () => {
+  clearTimeout(volumeTimer);
+  await sendVolume();
+  volumeDragging = false;
 });
 $("volControl").addEventListener("change", (e) => {
+  volumeSentAt = Date.now();
   const v = e.target.checked ? Number($("volume").value || 50) / 100 : null;
   api("/api/airplay/volume", {volume: v}).then(refreshStatus);
 });
