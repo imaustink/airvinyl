@@ -40,7 +40,14 @@ const HEALTH_LOG_EVERY: Duration = Duration::from_secs(30);
 const FEEDBACK_EVERY: Duration = Duration::from_secs(2);
 const FEEDBACK_FAILURES_BEFORE_RECONNECT: u32 = 3;
 const SCAN_TIMEOUT: Duration = Duration::from_secs(4);
+/// Pairing with one speaker (the API's pair endpoint).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Setting up a session. The library sets speakers up one after another,
+/// at 3–8 s each, so the budget grows with the group.
+const SETUP_BASE: Duration = Duration::from_secs(20);
+const SETUP_PER_SPEAKER: Duration = Duration::from_secs(10);
+/// Starting audio on a session that is set up (fills the 1 s prefill).
+const START_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
 
 fn env_or<T: std::str::FromStr>(key: &str, default: T) -> T {
@@ -356,6 +363,11 @@ impl Session {
     }
 }
 
+/// How long setting up `speakers` speakers may take.
+fn setup_budget(speakers: usize) -> Duration {
+    SETUP_BASE + SETUP_PER_SPEAKER * speakers as u32
+}
+
 /// Wait for the next request from the speaker, or forever if there's no
 /// events channel. `None` means the channel closed.
 async fn next_receiver_event(session: &mut Option<Session>) -> Option<ReceiverEvent> {
@@ -662,8 +674,8 @@ impl Supervisor {
         self.set_phase(Phase::Connecting, None);
         self.publish().await;
 
-        match tokio::time::timeout(CONNECT_TIMEOUT, self.connect_and_stream()).await {
-            Ok(Ok(session)) => {
+        match self.connect_and_stream().await {
+            Ok(session) => {
                 info!("🔊 Streaming to {}", session.names().join(" + "));
                 self.session = Some(session);
                 self.last_error = None;
@@ -672,13 +684,9 @@ impl Supervisor {
                 self.feedback_due = Instant::now() + FEEDBACK_EVERY;
                 self.set_phase(Phase::Streaming, None);
             }
-            Ok(Err(e)) => {
+            Err(e) => {
                 self.tap.detach();
                 self.fail(e).await;
-            }
-            Err(_) => {
-                self.tap.detach();
-                self.fail("Timed out connecting to speakers".into()).await;
             }
         }
     }
@@ -702,42 +710,60 @@ impl Supervisor {
             self.note = Some(format!("Not found: {}", missing.join(", ")));
         }
 
-        let mut session = if devices.len() == 1 {
-            let device = devices.remove(0);
-            info!("Connecting to {} ({})", device.name, device.id.to_mac_string());
-            // Uses a saved identity from PIN pairing if there is one,
-            // otherwise transient pairing (HomePod and most speakers).
-            let mut conn = Connection::connect_auto(device, single_stream_config()?, "3939")
-                .await
-                .map_err(|e| format!("Pairing failed: {e}"))?;
-            conn.set_render_delay_ms(self.config.render_delay_ms);
-            conn.setup().await.map_err(|e| format!("Setup failed: {e}"))?;
-            let events = conn.take_receiver_events();
-            Session::Single { conn: Box::new(conn), events }
-        } else {
-            let names: Vec<String> = devices.iter().map(|d| d.name.clone()).collect();
-            info!("Connecting group: {}", names.join(" + "));
-            let mut client = AirPlayClient::new().map_err(|e| e.to_string())?;
-            client.set_render_delay_ms(self.config.render_delay_ms);
-            client
-                .connect_group(&devices)
-                .await
-                .map_err(|e| format!("Group setup failed: {e}"))?;
-            Session::Group { client: Box::new(client), names }
-        };
+        // Nothing streams until start_stream, so dropping a half-set-up
+        // session on timeout only closes sockets.
+        let budget = setup_budget(devices.len());
+        let render_delay = self.config.render_delay_ms;
+        let session = tokio::time::timeout(budget, async move {
+            if devices.len() == 1 {
+                let device = devices.remove(0);
+                info!("Connecting to {} ({})", device.name, device.id.to_mac_string());
+                // Uses a saved identity from PIN pairing if there is one,
+                // otherwise transient pairing (HomePod and most speakers).
+                let mut conn = Connection::connect_auto(device, single_stream_config()?, "3939")
+                    .await
+                    .map_err(|e| format!("Pairing failed: {e}"))?;
+                conn.set_render_delay_ms(render_delay);
+                conn.setup().await.map_err(|e| format!("Setup failed: {e}"))?;
+                let events = conn.take_receiver_events();
+                Ok::<_, String>(Session::Single { conn: Box::new(conn), events })
+            } else {
+                let names: Vec<String> = devices.iter().map(|d| d.name.clone()).collect();
+                info!("Connecting group: {}", names.join(" + "));
+                let mut client = AirPlayClient::new().map_err(|e| e.to_string())?;
+                client.set_render_delay_ms(render_delay);
+                client
+                    .connect_group(&devices)
+                    .await
+                    .map_err(|e| format!("Group setup failed: {e}"))?;
+                Ok(Session::Group { client: Box::new(client), names })
+            }
+        })
+        .await
+        .map_err(|_| format!("Timed out setting up the speakers ({}s)", budget.as_secs()))?;
+        let mut session = session?;
 
         let format = self.tap.format();
         let (sender, decoder) =
             LiveAudioDecoder::create_pair(format.sample_rate, format.channels, LIVE_CHANNEL_FRAMES);
         // Attach before starting: the streamer waits for its buffer to fill.
         self.tap.attach(sender);
-        if let Err(e) = session.start_stream(decoder).await {
+        // From here on the library runs sender threads, so a failure must
+        // close the session to stop them.
+        let started = match tokio::time::timeout(START_TIMEOUT, session.start_stream(decoder)).await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(e)) => Err(format!("Starting stream failed: {e}")),
+            Err(_) => Err("Timed out starting the stream".to_string()),
+        };
+        if let Err(e) = started {
             session.close().await;
-            return Err(format!("Starting stream failed: {e}"));
+            return Err(e);
         }
         if let Some(volume) = self.settings.volume {
-            if let Err(e) = session.set_volume(volume).await {
-                warn!("Setting volume failed: {}", e);
+            match tokio::time::timeout(Duration::from_secs(5), session.set_volume(volume)).await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => warn!("Setting volume failed: {}", e),
+                Err(_) => warn!("Setting volume timed out"),
             }
         }
         session.set_metadata(&self.config.title, &self.config.artist).await;
