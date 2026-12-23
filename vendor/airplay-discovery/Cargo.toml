@@ -1,0 +1,26 @@
+# Vendored from https://github.com/lmcgartland/airplay2-rs at
+# 7ebf89577f13cba28589f21c4791539f56f6f123 (crates/airplay-discovery), with one
+# change: the mDNS daemon runs only while a scan or browse is active, then
+# shuts down. Upstream keeps it running for the life of every ServiceBrowser
+# (including the one inside each AirPlayClient) and never stops its thread.
+# That daemon binds UDP 5353 next to Avahi and takes unicast mDNS queries
+# meant for Avahi, so the Pi stops answering `airvinyl.local`.
+# See PATCHES.md.
+[package]
+name = "airplay-discovery"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/lmcgartland/airplay2-rs"
+description = "mDNS/Bonjour service discovery for AirPlay devices"
+
+[dependencies]
+airplay-core = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7ebf89577f13cba28589f21c4791539f56f6f123" }
+uuid = { version = "1.8", features = ["v4", "serde"] }
+tokio = { version = "1.37", features = ["full"] }
+tokio-stream = "0.1"
+futures = "0.3"
+async-trait = "0.1"
+async-stream = "0.3"
+mdns-sd = "0.11"
+tracing = "0.1"

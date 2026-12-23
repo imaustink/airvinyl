@@ -166,23 +166,37 @@ pub struct AirPlayHandle {
     browser: Arc<Browser>,
 }
 
-/// mDNS browser shared by the supervisor and the HTTP layer. Scans are
-/// serialised because they share one daemon.
+/// Speaker discovery shared by the supervisor and the HTTP layer. Uses the
+/// system's Avahi when it's installed (the Pi), so we never bind UDP 5353
+/// next to it; otherwise (e.g. a Mac) the library's own mDNS browser, which
+/// only runs its daemon during a scan. Scans are serialised.
 pub struct Browser {
     inner: Mutex<ServiceBrowser>,
+    use_avahi: bool,
 }
 
 impl Browser {
     fn new() -> airplay_core::Result<Self> {
-        Ok(Self { inner: Mutex::new(ServiceBrowser::new()?) })
+        let use_avahi = crate::avahi::available();
+        info!("🔎 Speaker discovery via {}", if use_avahi { "Avahi" } else { "built-in mDNS" });
+        Ok(Self { inner: Mutex::new(ServiceBrowser::new()?), use_avahi })
     }
 
     /// AirPlay 2 speakers on the network, sorted by name.
     async fn scan(&self) -> airplay_core::Result<Vec<Device>> {
         let browser = self.inner.lock().await;
-        let mut devices: Vec<Device> = browser
-            .scan(SCAN_TIMEOUT)
-            .await?
+        let found = if self.use_avahi {
+            match crate::avahi::scan(SCAN_TIMEOUT).await {
+                Ok(d) => d,
+                Err(e) => {
+                    warn!("avahi-browse failed ({}), using built-in mDNS", e);
+                    browser.scan(SCAN_TIMEOUT).await?
+                }
+            }
+        } else {
+            browser.scan(SCAN_TIMEOUT).await?
+        };
+        let mut devices: Vec<Device> = found
             .into_iter()
             .filter(|d| d.supports_airplay2())
             .collect();

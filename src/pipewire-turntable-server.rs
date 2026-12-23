@@ -1,4 +1,5 @@
 mod airplay;
+mod avahi;
 mod bluetooth;
 mod pcm;
 

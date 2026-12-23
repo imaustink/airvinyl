@@ -134,7 +134,6 @@ dependencies = [
 [[package]]
 name = "airplay-discovery"
 version = "0.1.0"
-source = "git+https://github.com/lmcgartland/airplay2-rs?rev=7ebf89577f13cba28589f21c4791539f56f6f123#7ebf89577f13cba28589f21c4791539f56f6f123"
 dependencies = [
  "airplay-core",
  "async-stream",
