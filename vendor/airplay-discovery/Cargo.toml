@@ -5,7 +5,6 @@
 # (including the one inside each AirPlayClient) and never stops its thread.
 # That daemon binds UDP 5353 next to Avahi and takes unicast mDNS queries
 # meant for Avahi, so the Pi stops answering `airvinyl.local`.
-# See PATCHES.md.
 [package]
 name = "airplay-discovery"
 version = "0.1.0"
