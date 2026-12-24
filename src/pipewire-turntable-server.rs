@@ -3,6 +3,7 @@ mod avahi;
 mod bluetooth;
 mod icons;
 mod pcm;
+mod web;
 
 use axum::{
     extract::{FromRef, State},
@@ -546,11 +547,6 @@ async fn start_bluealsa_capture(buffer: &AudioBuffer, tap: &PcmTap) -> Result<Ca
     Ok(Capture::Ended)
 }
 
-/// Control page: AirPlay speakers, volume, status.
-async fn control_page() -> Html<&'static str> {
-    Html(include_str!("control.html"))
-}
-
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Initialize tracing. RUST_LOG sets the level; the AirPlay library's
@@ -605,7 +601,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Build HTTP router
     let app = Router::new()
-        .route("/", get(control_page))
+        .route("/", get(web::control_page))
         .route("/info", get(info))
         .route("/stream", get(stream_audio))
         .route("/stream.wav", get(stream_audio))
@@ -618,7 +614,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Start HTTP server
     let port: u16 = std::env::var("HTTP_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(SERVER_PORT);
     let addr = format!("0.0.0.0:{}", port);
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    let listener = std::net::TcpListener::bind(&addr)?;
 
     info!("🌐 HTTP server on port {}", port);
     info!("🎛️  Controls:   http://[server-ip]:{}/", port);
@@ -645,12 +641,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     })?;
 
     // Run server with graceful shutdown
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async move {
-            rx.await.ok();
-            info!("🛑 Shutting down gracefully...");
-        })
-        .await?;
+    web::serve(listener, app, async move {
+        rx.await.ok();
+        info!("🛑 Shutting down gracefully...");
+    })
+    .await?;
 
     info!("✅ Shutdown complete");
     Ok(())

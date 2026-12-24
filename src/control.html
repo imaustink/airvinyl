@@ -427,6 +427,9 @@ let selection = null;      // speaker names picked in the UI, in order (null = u
 let volumeDragging = false;
 let volumeSentAt = 0;      // when we last sent a volume, so polls don't snap the slider back
 let volumeTimer = null;
+let statusTimer = null;
+let fastUntil = 0;          // poll quickly for a moment after a button press
+let drawnTargets = null;    // the targets the speaker list was last drawn with
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -444,6 +447,7 @@ function toast(text) {
 function fail(e) { toast(e.message || String(e)); }
 
 async function api(path, body) {
+  if (body !== undefined) fastUntil = Date.now() + 6000;
   const opts = body === undefined ? {} : {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
   };
@@ -649,26 +653,38 @@ function pairControls(sp) {
   return box;
 }
 
+// Every poll costs the Pi CPU and airtime it also needs for the music, so
+// only poll quickly while there's something to watch.
+function statusDelay() {
+  const changing = status && ["connecting", "retrying"].includes(status.phase);
+  return changing || Date.now() < fastUntil ? 1000 : 3000;
+}
+
 async function refreshStatus() {
+  clearTimeout(statusTimer);
   try {
     status = await api("/api/airplay/status");
     renderStatus();
-    if (!selection) renderSpeakers();
+    const targets = JSON.stringify(status.targets);
+    if (!selection && targets !== drawnTargets) { drawnTargets = targets; renderSpeakers(); }
   } catch (e) {
     $("phase").textContent = "Can't reach airvinyl";
     $("dot").className = "dot err";
     $("disc").classList.remove("spinning");
   }
+  clearTimeout(statusTimer);
+  if (!document.hidden) statusTimer = setTimeout(refreshStatus, statusDelay());
 }
 
-async function refreshSpeakers() {
+// The server remembers the last list; `search` makes it look again.
+async function refreshSpeakers(search) {
   $("refresh").disabled = true;
-  try { speakers = await api("/api/airplay/speakers"); renderSpeakers(); }
+  try { speakers = await api("/api/airplay/speakers" + (search ? "?refresh=true" : "")); renderSpeakers(); }
   catch (e) { $("speakers").textContent = ""; $("speakers").append(el("li", "empty err", e.message)); }
   finally { $("refresh").disabled = false; }
 }
 
-$("refresh").addEventListener("click", refreshSpeakers);
+$("refresh").addEventListener("click", () => refreshSpeakers(true));
 $("cancel").addEventListener("click", () => { selection = null; renderSpeakers(); });
 $("save").addEventListener("click", async () => {
   $("save").disabled = true;
@@ -793,7 +809,7 @@ async function refreshBluetooth() {
   try { bt = await api("/api/bluetooth/status" + ($("btAll").checked ? "?all=1" : "")); renderBluetooth(); }
   catch (e) { bt = null; $("btDevices").textContent = ""; $("btDevices").append(el("li", "empty err", e.message)); }
   // Poll quickly while something is happening
-  if (!document.hidden) btTimer = setTimeout(refreshBluetooth, bt && (bt.scanning || bt.busy) ? 1500 : 5000);
+  if (!document.hidden) btTimer = setTimeout(refreshBluetooth, bt && (bt.scanning || bt.busy) ? 1500 : 15000);
 }
 
 $("scan").addEventListener("click", async () => {
@@ -807,15 +823,12 @@ $("btDiscoverable").addEventListener("change", (e) =>
 $("btAll").addEventListener("change", refreshBluetooth);
 
 // ---- Polling, paused while the page is in the background --------------------
-let statusTimer = null;
 function startPolling() {
-  clearInterval(statusTimer);
   refreshStatus();
   refreshBluetooth();
-  statusTimer = setInterval(refreshStatus, 1000);
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { clearInterval(statusTimer); clearTimeout(btTimer); }
+  if (document.hidden) { clearTimeout(statusTimer); clearTimeout(btTimer); }
   else { startPolling(); refreshSpeakers(); }
 });
 startPolling();

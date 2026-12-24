@@ -18,7 +18,7 @@ use airplay_client::{
 use airplay_core::{AudioFormat, AuthMethod, Device, StreamConfig};
 use airplay_discovery::{Discovery, ServiceBrowser};
 use axum::{
-    extract::State,
+    extract::{Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -40,6 +40,8 @@ const HEALTH_LOG_EVERY: Duration = Duration::from_secs(30);
 const FEEDBACK_EVERY: Duration = Duration::from_secs(2);
 const FEEDBACK_FAILURES_BEFORE_RECONNECT: u32 = 3;
 const SCAN_TIMEOUT: Duration = Duration::from_secs(4);
+/// How long the control page may reuse the last speaker list.
+const SPEAKER_CACHE: Duration = Duration::from_secs(600);
 /// Pairing with one speaker (the API's pair endpoint).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Setting up a session. The library sets speakers up one after another,
@@ -195,15 +197,17 @@ pub struct AirPlayHandle {
 /// next to it; otherwise (e.g. a Mac) the library's own mDNS browser, which
 /// only runs its daemon during a scan. Scans are serialised.
 pub struct Browser {
-    inner: Mutex<ServiceBrowser>,
+    inner: Mutex<Arc<ServiceBrowser>>,
     use_avahi: bool,
+    /// What the last successful scan found, and when.
+    last: std::sync::Mutex<Option<(Instant, Vec<Device>)>>,
 }
 
 impl Browser {
     fn new() -> airplay_core::Result<Self> {
         let use_avahi = crate::avahi::available();
         info!("🔎 Speaker discovery via {}", if use_avahi { "Avahi" } else { "built-in mDNS" });
-        Ok(Self { inner: Mutex::new(ServiceBrowser::new()?), use_avahi })
+        Ok(Self { inner: Mutex::new(Arc::new(ServiceBrowser::new()?)), use_avahi, last: Default::default() })
     }
 
     /// AirPlay 2 speakers on the network, sorted by name.
@@ -214,11 +218,11 @@ impl Browser {
                 Ok(d) => d,
                 Err(e) => {
                     warn!("avahi-browse failed ({}), using built-in mDNS", e);
-                    browser.scan(SCAN_TIMEOUT).await?
+                    library_scan(&browser).await?
                 }
             }
         } else {
-            browser.scan(SCAN_TIMEOUT).await?
+            library_scan(&browser).await?
         };
         let mut devices: Vec<Device> = found
             .into_iter()
@@ -226,12 +230,32 @@ impl Browser {
             .collect();
         devices.sort_by_key(|d| d.name.to_lowercase());
         devices.dedup_by(|a, b| a.id == b.id);
+        if !devices.is_empty() {
+            *self.last.lock().unwrap() = Some((Instant::now(), devices.clone()));
+        }
         Ok(devices)
+    }
+
+    /// The last scan's speakers, unless there are none or it's time to look
+    /// again. While `busy` (music playing) an old list is better than a scan.
+    fn cached(&self, busy: bool) -> Option<Vec<Device>> {
+        let last = self.last.lock().unwrap();
+        last.as_ref().filter(|(at, _)| busy || at.elapsed() < SPEAKER_CACHE).map(|(_, d)| d.clone())
     }
 
     async fn find(&self, target: &str) -> airplay_core::Result<Option<Device>> {
         Ok(self.scan().await?.into_iter().find(|d| matches_target(d, target)))
     }
+}
+
+/// The library's scan blocks its thread while it waits for replies, so keep it
+/// off the threads that carry audio and web requests.
+async fn library_scan(browser: &Arc<ServiceBrowser>) -> airplay_core::Result<Vec<Device>> {
+    let browser = browser.clone();
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || runtime.block_on(browser.scan(SCAN_TIMEOUT)))
+        .await
+        .expect("speaker scan panicked")
 }
 
 fn matches_target(device: &Device, target: &str) -> bool {
@@ -901,9 +925,24 @@ async fn get_status(State(h): State<AirPlayHandle>) -> Json<Status> {
     Json(h.status.read().await.clone())
 }
 
-async fn get_speakers(State(h): State<AirPlayHandle>) -> Response {
-    let targets = h.status.read().await.targets.clone();
-    match h.browser.scan().await {
+#[derive(Deserialize)]
+struct SpeakersQuery {
+    /// Search the network now instead of using the last list.
+    #[serde(default)]
+    refresh: bool,
+}
+
+async fn get_speakers(State(h): State<AirPlayHandle>, Query(q): Query<SpeakersQuery>) -> Response {
+    let (targets, busy) = {
+        let s = h.status.read().await;
+        (s.targets.clone(), matches!(s.phase, Phase::Connecting | Phase::Streaming | Phase::Paused))
+    };
+    let cached = if q.refresh { None } else { h.browser.cached(busy) };
+    let found = match cached {
+        Some(devices) => Ok(devices),
+        None => h.browser.scan().await,
+    };
+    match found {
         Ok(devices) => {
             let speakers: Vec<SpeakerInfo> = devices
                 .iter()

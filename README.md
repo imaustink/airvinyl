@@ -1123,7 +1123,7 @@ All bodies are JSON. Changes are saved to `airvinyl-settings.json`.
 | Method & path | Body | Does |
 |---|---|---|
 | `GET /api/airplay/status` | | Phase (`idle`, `connecting`, `streaming`, `paused`, `standing_by`, `retrying`, `disabled`), connected speakers, input level, last error |
-| `GET /api/airplay/speakers` | | Scans for AirPlay 2 speakers (~4 s) |
+| `GET /api/airplay/speakers` | | AirPlay 2 speakers from the last scan. Scans (up to ~4 s) if there is no recent list, or with `?refresh=true` |
 | `POST /api/airplay/targets` | `{"targets": ["Living Room", "Kitchen"]}` | Speakers to stream to (names or device IDs). The first one leads group sync. |
 | `POST /api/airplay/volume` | `{"volume": 0.4}` or `{"volume": null}` | Volume 0–1 applied when streaming. `null` leaves the speakers' volume alone. |
 | `POST /api/airplay/enabled` | `{"enabled": false}` | Turn AirPlay output off/on |
@@ -1804,6 +1804,7 @@ airvinyl/
 │   ├── pipewire-turntable-server.rs    # Capture, HTTP server, main
 │   ├── airplay.rs                      # AirPlay 2 supervisor + /api/airplay
 │   ├── pcm.rs                          # PCM conversion, level meter, fan-out
+│   ├── web.rs                          # Low-priority web server thread, control page
 │   ├── icons.rs                        # Favicon, home screen icons, web manifest
 │   └── control.html                    # Web control page (served at /)
 ├── assets/logo/                        # Logo files, usage notes and generator
