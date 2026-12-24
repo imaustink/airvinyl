@@ -370,7 +370,7 @@
           </div>
         </div>
         <ul id="speakers" class="list"><li class="empty">Searching the network</li></ul>
-        <div class="card-foot">Pick several to play them in sync. The first one you pick keeps time for the group.</div>
+        <div class="card-foot">Pick several to play them in sync.</div>
       </section>
 
 
@@ -586,7 +586,6 @@ function renderSpeakers() {
   const sorted = speakerRows().sort((a, b) =>
     (rank(a) - rank(b)) || (b.supported - a.supported) || a.name.localeCompare(b.name));
   const usableCount = sorted.filter((r) => r.supported).length;
-  const picked = shown(sel).length;
   $("spkCount").textContent = speakers.length ? usableCount + " found" : "";
 
   if (!speakers.length && !missing.length) ul.append(el("li", "empty", "No AirPlay 2 speakers found"));
@@ -596,7 +595,6 @@ function renderSpeakers() {
     const count = row.members.filter((m) => sel.some((t) => matches(t, m))).length;
     const on = count === row.members.length;
     const half = count > 0 && !on;  // only one of a stereo pair was picked
-    const first = sel.length > 0 && inRow(sel[0], row);
     const usable = row.supported || count > 0;
     const li = el("li", "item pick" + (usable ? "" : " off"));
     li.setAttribute("role", "checkbox");
@@ -609,7 +607,7 @@ function renderSpeakers() {
     const text = el("div", "item-text");
     text.append(el("div", "item-name", row.name));
     const meta = row.supported
-      ? [first && picked > 1 ? "Keeps time" : null, [modelName(sp.model), row.pair ? "stereo pair" : null].filter(Boolean).join(" "),
+      ? [[modelName(sp.model), row.pair ? "stereo pair" : null].filter(Boolean).join(" "),
          half ? "Only one side picked" : null]
       : ["Not supported"];
     text.append(el("div", "item-meta", meta.filter(Boolean).join(" · ")));
