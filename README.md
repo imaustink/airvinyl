@@ -15,8 +15,7 @@ It started as a way to play a Bluetooth turntable through HomePods, which is whe
 
 Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 
-**Tested on:** Raspberry Pi 4 (4GB) with Raspberry Pi OS Lite (Debian 13 "Trixie")  
-**Also works on:** Raspberry Pi 3/5, Pi Zero 2 W
+**Runs on:** Raspberry Pi Zero 2 W, 3, 4 or 5 with Raspberry Pi OS Lite 64-bit (Trixie). Tested on a Zero 2 W and a Pi 4.
 
 **Architecture:** Bluetooth A2DP → BlueALSA → airvinyl → AirPlay 2 speakers
 
@@ -64,498 +63,34 @@ Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 - **Network** - Ethernet cable OR WiFi
 - **Bluetooth Device** - Any A2DP-capable audio source (turntable, phone, computer)
 
-### Software
-- Raspberry Pi OS Lite (64-bit) - Debian 13 "Trixie" or Debian 12 "Bookworm"
-- BlueALSA (installed in setup)
-- Rust toolchain (for building from source)
+### Operating system
+**Raspberry Pi OS Lite (64-bit), based on Debian 13 "Trixie".** The installer checks for this. Older versions (Bookworm) and 32-bit won't run the prebuilt app. We test on the 2025-12-04 release.
 
-### For Development/Cross-Compilation
-- Mac, Linux, or Windows PC with Rust and cross-compilation tools
-- Or build directly on the Pi (slower but simpler)
+## ⚡ Setup
 
-## ⚡ Quick Start (TL;DR)
+### 1. Flash the SD card
 
-```bash
-# 1. Flash Raspberry Pi OS Lite to SD card (use Raspberry Pi Imager)
-# 2. Boot Pi, SSH in: ssh pi@airvinyl.local
-# 3. Run the complete setup:
+In [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
+1. Pick your Pi, then **Raspberry Pi OS (other)** → **Raspberry Pi OS Lite (64-bit)**. Check that it says Trixie.
+2. In the settings, set the hostname to `airvinyl`, choose a username and password, enter your Wi-Fi details and country, and turn on SSH.
+3. Write the card, put it in the Pi and give it a few minutes to start.
 
-sudo apt update && sudo apt upgrade -y
-sudo apt install -y bluez-alsa-utils libasound2-plugin-bluez avahi-utils
-sudo systemctl stop bluealsa-aplay && sudo systemctl disable bluealsa-aplay
-
-# Set Bluetooth class to Audio Sink (CRITICAL)
-sudo hciconfig hci0 class 0x200414
-
-# Build and deploy server (cross-compile or on Pi)
-# See "Building" section below for detailed instructions
-
-# 4. Start the server
-sudo systemctl enable --now turntable-server
-
-# 5. Open http://airvinyl.local/
-#    Source:    put your device in pairing mode, press Scan, then Pair
-#               (or pick "airvinyl" from the device's own Bluetooth menu)
-#    Speakers:  tick your AirPlay speakers and save
-#    Play something. The speakers start by themselves.
-```
-
-Detailed step-by-step guide below ↓
-
----
-
-## 📖 Complete Setup Guide
-
-### Step 1: Flash Raspberry Pi OS Lite to SD Card
-
-1. **Download Raspberry Pi Imager**
-   - Mac: `brew install --cask raspberry-pi-imager`
-   - Or download from: https://www.raspberrypi.com/software/
-
-2. **Flash the OS**
-   - Insert SD card into your computer
-   - Open Raspberry Pi Imager
-   - Click "Choose Device" → Select your Pi model
-   - Click "Choose OS" → **Raspberry Pi OS (other)** → **Raspberry Pi OS Lite (64-bit)**
-   - Click "Choose Storage" → Select your SD card
-
-3. **Configure Settings** (Click the gear icon or press Cmd+Shift+X)
-   ```
-   ✓ Set hostname: airvinyl (or your preferred name)
-   ✓ Enable SSH
-     └─ Use password authentication
-   ✓ Set username and password
-     └─ Username: pi (or your preferred username)
-     └─ Password: [your password]
-   ✓ Configure wireless LAN (if using WiFi)
-     └─ SSID: [your WiFi name]
-     └─ Password: [your WiFi password]
-     └─ Country: US (or your country)
-   ✓ Set locale settings
-     └─ Time zone: America/New_York (or your timezone)
-     └─ Keyboard layout: us (or your layout)
-   ```
-
-4. **Write to SD Card**
-   - Click "Save" on settings
-   - Click "Write"
-   - Wait for write and verification to complete (5-10 minutes)
-   - Eject SD card
-
----
-
-### Step 2: Boot and Connect to Your Pi
-
-1. **Insert SD card** into Raspberry Pi
-2. **Connect power** (Pi will boot automatically)
-3. **Wait 1-2 minutes** for first boot to complete
-4. **Find your Pi on the network:**
+### 2. Run the installer
 
 ```bash
-# Try connecting via hostname (usually works)
-ssh pi@airvinyl.local
-
-# If hostname doesn't work, find IP address:
-# On Mac/Linux:
-ping airvinyl.local
-# or
-arp -a | grep -i "b8:27:eb\|dc:a6:32\|e4:5f:01"
-
-# On Windows:
-# Use "Advanced IP Scanner" or check your router's DHCP client list
+ssh <your-username>@airvinyl.local
+curl -fsSL https://raw.githubusercontent.com/imaustink/airvinyl/main/install.sh | sudo bash
 ```
 
-5. **First login:**
-```bash
-ssh pi@airvinyl.local
-# Or: ssh pi@<IP_ADDRESS>
-# Enter the password you set in Step 1
-```
+It installs BlueALSA and Avahi, sets up Bluetooth and pairing, tunes the Pi for steady audio, and starts AirVinyl. Run it again any time to update or repair. Your speakers, pairings and settings are kept. To see what it does first, read [install.sh](install.sh).
 
-**Troubleshooting connection:**
-- Make sure Pi and computer are on same network
-- Try `ssh pi@raspberrypi.local` if you didn't change hostname
-- Check router admin panel for Pi's IP address
-- Wait 2-3 minutes after first boot
+To show a different name in Bluetooth menus, end the command with `sudo bash -s -- --name "Living Room Pi"`.
 
----
+### 3. Connect your music
 
-### Step 3: Update System
+Open **http://airvinyl.local/**. Put your turntable, phone or other player in pairing mode, tap **Scan**, then **Pair**. Or turn on **Visible to new devices** and pick `airvinyl` in the device's own Bluetooth menu.
 
-```bash
-# Update system packages
-sudo apt update && sudo apt upgrade -y
-
-# Reboot to apply all updates
-sudo reboot
-```
-
-Wait for Pi to reboot (~30 seconds), then SSH back in.
-
----
-
-### Step 4: Install BlueALSA and Avahi
-
-**⚠️ CRITICAL:** BlueALSA is REQUIRED for the Pi to function as a Bluetooth audio receiver. Without it, Bluetooth devices won't see the Pi as an audio sink.
-
-**Why BlueALSA?**
-- Registers A2DP sink profiles with BlueZ's Service Discovery Protocol (SDP)
-- Without this registration, your Bluetooth device queries SDP and gets "0 services available"
-- PipeWire alone does NOT advertise A2DP profiles - you MUST use BlueALSA
-- Decodes Bluetooth audio (SBC/aptX/AAC) to PCM for streaming
-
-```bash
-# Install BlueALSA and Avahi for mDNS discovery
-sudo apt install -y bluez-alsa-utils libasound2-plugin-bluez avahi-utils
-
-# Disable auto-play service (we'll capture audio ourselves)
-sudo systemctl stop bluealsa-aplay
-sudo systemctl disable bluealsa-aplay
-
-# Verify BlueALSA is running and has registered A2DP sink
-sudo systemctl status bluealsa
-# Should show: "Exporting media endpoint object: /org/bluez/hci0/A2DP/SBC/sink/1"
-
-# Check registered profiles
-bluealsa-cli status
-# Should show:
-#   Profiles:
-#     A2DP-source : SBC
-#     A2DP-sink   : SBC
-```
-
-**Why disable bluealsa-aplay?**
-- The service automatically plays audio through ALSA speakers
-- This blocks our server from accessing the audio stream
-- We disable it so airvinyl can capture the audio instead
-
----
-
-### Step 5: Configure Bluetooth as Audio Sink
-
-**CRITICAL:** The Pi must advertise itself as a Bluetooth Audio SINK (receiver), not just a generic Bluetooth device.
-
-### Step 5: Configure Bluetooth as Audio Sink
-
-**CRITICAL:** The Pi must advertise itself as a Bluetooth Audio SINK (receiver), not just a generic Bluetooth device.
-
-**Understanding Bluetooth Classes:**
-- `0x00000414` = Generic computer (devices ignore it for audio)
-- `0x00200414` = Audio/Video device with Audio Sink capability (what we need!)
-- The "20" prefix is critical - it's the Audio/Video major device class
-
-#### Configure Bluetooth Settings
-
-```bash
-# Create Bluetooth configuration
-sudo tee /etc/bluetooth/main.conf > /dev/null << 'EOF'
-[General]
-Name = airvinyl
-Class = 0x200414
-DiscoverableTimeout = 0
-Discoverable = yes
-PairableTimeout = 0
-Pairable = yes
-EOF
-
-# Restart Bluetooth
-sudo systemctl restart bluetooth
-```
-
-#### Verify and Fix Bluetooth Class
-
-```bash
-# Check if class was applied correctly
-bluetoothctl show | grep Class
-# MUST show: "Class: 0x00200414" (with the "00" prefix)
-```
-
-**⚠️ COMMON ISSUE:** BlueZ sometimes doesn't apply the class from main.conf correctly. If you see `Class: 0x00000414` instead of `0x00200414`, fix it manually:
-
-```bash
-# Manually set the correct class
-sudo hciconfig hci0 class 0x200414
-
-# Verify it's now correct
-bluetoothctl show | grep Class
-# Should NOW show: "Class: 0x00200414" ✓
-```
-
-#### Make Bluetooth Class Persistent
-
-The `hciconfig` command doesn't persist across reboots. Choose ONE method to make it permanent:
-
-**Method 1: Systemd Service (Recommended)**
-```bash
-sudo tee /etc/systemd/system/bluetooth-class.service > /dev/null << 'EOF'
-[Unit]
-Description=Set Bluetooth Class to Audio Sink
-After=bluetooth.service
-PartOf=bluetooth.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/hciconfig hci0 class 0x200414
-RemainAfterExit=yes
-
-[Install]
-WantedBy=bluetooth.target
-EOF
-
-sudo systemctl daemon-reload
-sudo systemctl enable bluetooth-class.service
-sudo systemctl start bluetooth-class.service
-```
-
-**Method 2: rc.local Script**
-```bash
-# Create rc.local if it doesn't exist
-if [ ! -f /etc/rc.local ]; then
-    sudo tee /etc/rc.local > /dev/null << 'EOF'
-#!/bin/bash
-exit 0
-EOF
-    sudo chmod +x /etc/rc.local
-fi
-
-# Add Bluetooth class command before 'exit 0'
-sudo sed -i '/^exit 0/i # Set Bluetooth class to Audio Sink\n/usr/bin/hciconfig hci0 class 0x200414\n' /etc/rc.local
-```
-
-**Verify persistence after reboot:**
-```bash
-sudo reboot
-# After Pi reboots, SSH back in and check:
-bluetoothctl show | grep Class
-# Should show: "Class: 0x00200414" ✓
-```
-
----
-
-### Step 6: Set Up Automatic Pairing Agent
-### Step 6: Set Up Automatic Pairing Agent
-
-The bt-agent automatically accepts Bluetooth pairing requests without PIN prompts - essential for headless devices like turntables that can't display or enter PINs.
-
-```bash
-# Create systemd service for automatic pairing
-sudo tee /etc/systemd/system/bt-agent.service > /dev/null << 'EOF'
-[Unit]
-Description=Bluetooth Auth Agent
-After=bluetooth.service
-PartOf=bluetooth.service
-
-[Service]
-Type=simple
-ExecStart=/usr/bin/bt-agent -c NoInputNoOutput
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=bluetooth.target
-EOF
-
-# Enable and start the service
-sudo systemctl daemon-reload
-sudo systemctl enable bt-agent
-sudo systemctl start bt-agent
-
-# Verify it's running
-sudo systemctl status bt-agent
-```
-
----
-
-### Step 7: Pair Your Bluetooth Device
-
-> **Easier way:** once the server is running (Step 9), open `http://airvinyl.local/`, put your device in pairing mode and use **Scan** → **Pair** in the Source card. It pairs, trusts and connects the device for you, and lets you connect, disconnect or forget it later. The manual steps below still work and are useful for troubleshooting.
-
-**Important:** The device connects **TO** the Pi (not the other way around). The Pi is now a Bluetooth audio receiver.
-
-#### Make Pi Discoverable
-
-```bash
-bluetoothctl power on
-bluetoothctl discoverable on
-bluetoothctl pairable on
-
-# Verify settings
-bluetoothctl show | grep -E "(Discoverable|Pairable|Class)"
-# Should show:
-#   Discoverable: yes
-#   Pairable: yes
-#   Class: 0x00200414
-```
-
-#### Pair and Connect Device
-
-**🔑 CRITICAL:** Trust the device **BEFORE** it attempts to connect. This prevents connection flapping.
-
-1. **Put your device in pairing mode**
-   - AT-TT turntable: Press and hold Bluetooth button until LED is flashing
-   - If previously paired to another device, reset first:
-     - Hold button for ~10 seconds (turns off)
-     - Wait 5 seconds
-     - Hold button again until flashing (pairing mode)
-
-2. **Start scanning and trust the device IMMEDIATELY when it appears**
-   ```bash
-   # Start Bluetooth scan
-   bluetoothctl scan on
-   
-   # Wait for device to appear in scan results
-   # You'll see something like:
-   # [NEW] Device AA:BB:CC:DD:EE:FF AT-TT
-   
-   # List all discovered devices
-   bluetoothctl devices
-   
-   # ⚠️ IMMEDIATELY trust the device (replace with your device's MAC)
-   bluetoothctl trust <YOUR_DEVICE_MAC>
-   
-   # Stop scanning
-   bluetoothctl scan off
-   ```
-
-3. **Wait 5-10 seconds for automatic connection**
-   - The bt-agent will automatically accept the pairing request
-   - The device will connect automatically because it's trusted
-   - Turntable LED should change from flashing to solid when connected
-
-4. **Verify connection and trust status**
-   ```bash
-   # Check device info (replace <YOUR_DEVICE_MAC> with your actual MAC address)
-   bluetoothctl info <YOUR_DEVICE_MAC> | grep -E "(Connected|Trusted)"
-   # Should show:
-   #   Trusted: yes
-   #   Connected: yes
-   ```
-
-**Why trust-before-connection works:**
-- Trusting bypasses authentication failures that cause connection flapping
-- The device (as A2DP source) initiates the connection TO the Pi (A2DP sink)
-- BlueALSA's registered A2DP sink profile allows the connection to succeed
-- Without trust first, connection repeatedly fails and creates connect/disconnect loops
-- Enables automatic reconnection on boot and stable long-term operation
-
----
-
-### Step 8: Build the Server
-
-You have three options for building the Rust server:
-
-#### Option A: Cross-Compile from Mac/Linux (Fastest - ~2 minutes)
-
-**Requirements:**
-- Rust toolchain
-- Docker (for cross-compilation)
-
-```bash
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source $HOME/.cargo/env
-
-# Install cross-compilation tool
-cargo install cross --git https://github.com/cross-rs/cross
-
-# Clone repository
-git clone https://github.com/yourusername/airvinyl.git
-cd airvinyl
-
-# Build for Raspberry Pi (64-bit ARM)
-cross build --target aarch64-unknown-linux-gnu --release
-
-# Copy to Pi
-scp target/aarch64-unknown-linux-gnu/release/pipewire-turntable-server pi@airvinyl.local:~/
-
-# Make executable
-ssh pi@airvinyl.local "chmod +x ~/pipewire-turntable-server"
-```
-
-#### Option B: Build on Raspberry Pi (Slower - ~15-30 minutes)
-
-```bash
-# SSH into Pi
-ssh pi@airvinyl.local
-
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source $HOME/.cargo/env
-
-# Install build dependencies
-sudo apt install -y pkg-config build-essential
-
-# Clone repository
-git clone git@github.com:imaustink/airvinyl.git
-cd airvinyl
-
-# Build
-cargo build --release
-
-# Move binary
-cp target/release/pipewire-turntable-server ~/
-```
-
-#### Option C: Use Pre-Built Binary (Easiest)
-
-Download from GitHub Releases page (coming soon).
-
----
-
-### Step 9: Install Systemd Service
-
-```bash
-# Create systemd service
-sudo tee /etc/systemd/system/turntable-server.service > /dev/null << 'EOF'
-[Unit]
-Description=AirVinyl: Bluetooth to AirPlay 2
-After=network-online.target bluealsa.service bluetooth.target
-Wants=network-online.target bluealsa.service
-
-[Service]
-Type=simple
-User=pi
-WorkingDirectory=/home/pi
-# Optional: prefer this device when several paired sources are connected
-# Environment="BLUETOOTH_MAC=AA:BB:CC:DD:EE:FF"
-# Optional: speakers to use before you pick them on the web page
-# Environment="AIRPLAY_TARGETS=Living Room,Kitchen"
-Environment="RUST_LOG=info"
-ExecStart=/home/pi/pipewire-turntable-server
-Restart=always
-RestartSec=5
-Nice=-10
-# Port 80, PTP ports 319/320 (multi-room), real-time audio thread
-AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_SYS_NICE
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-# Reload systemd
-sudo systemctl daemon-reload
-
-# Enable service to start on boot
-sudo systemctl enable turntable-server
-
-# Start the service
-sudo systemctl start turntable-server
-
-# Check status
-sudo systemctl status turntable-server
-```
-
-**Service configuration notes:**
-- `BLUETOOTH_MAC` - Optional. Audio comes from whichever paired device is connected; set this only to prefer one device when several sources are connected at once
-- `User=pi` - Change to your username if different
-- `Nice=-10` - Higher priority for audio processing
-- `AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_SYS_NICE` - Lets a non-root user bind port 80 and the PTP ports 319/320 (multi-room sync), and run the AirPlay sender thread at real-time priority
-- `After=bluealsa.service` - Wait for BlueALSA to be ready
-- `WorkingDirectory` - Where `airvinyl-settings.json` (your speaker choice and volume) and Apple TV pairing keys (`.airplay_sender_identity_*.json`) are saved
-
----
-
-### Step 9b: Pick Your AirPlay Speakers
+### 4. Pick your speakers
 
 1. Open **http://airvinyl.local/** on any phone or computer on your network.
 2. Wait for the speaker list to load (a few seconds), tick one or more speakers, and press **Use selected speakers**.
@@ -581,329 +116,36 @@ sudo systemctl status turntable-server
 
 ---
 
-### Step 10: Apply Performance Optimizations
-
-> **Shortcut:** `config/airvinyl-tuning.service` applies the settings the AirPlay sender needs (CPU governor, Wi-Fi power saving off, low swappiness) at every boot:
-> ```bash
-> sudo apt install -y iw
-> sudo cp config/airvinyl-tuning.service /etc/systemd/system/
-> sudo cp config/airvinyl-wifi-powersave.conf /etc/NetworkManager/conf.d/
-> sudo systemctl reload NetworkManager
-> sudo systemctl enable --now airvinyl-tuning
-> ```
-> Wi-Fi power saving is the big one. If it's left on, the radio sleeps between packets and the speakers drop out.
-
-These settings ensure smooth, uninterrupted audio streaming with no power-saving interference.
-
-```bash
-# Create rc.local for persistent optimizations
-sudo tee /etc/rc.local > /dev/null << 'EOF'
-#!/bin/bash
-
-# CPU Performance Mode (no throttling)
-echo performance | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor > /dev/null
-
-# Bluetooth Class (Audio Sink)
-/usr/bin/hciconfig hci0 class 0x200414
-
-# Disable USB Power Management
-for usb in /sys/bus/usb/devices/*/power/control; do
-  echo on > $usb 2>/dev/null
-done
-
-exit 0
-EOF
-
-sudo chmod +x /etc/rc.local
-
-# Optimize network buffers for streaming
-sudo tee -a /etc/sysctl.conf > /dev/null << 'EOF'
-
-# Network buffer optimization for audio streaming
-net.core.rmem_max = 16777216
-net.core.wmem_max = 16777216
-net.core.rmem_default = 1048576
-net.core.wmem_default = 1048576
-EOF
-
-# Apply network settings immediately
-sudo sysctl -p
-
-# Apply all optimizations now
-sudo /etc/rc.local
-
-# Verify CPU governor
-cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor | sort -u
-# Should show: performance
-
-# Verify network buffers
-cat /proc/sys/net/core/rmem_max
-# Should show: 16777216
-```
-
-**What these do:**
-- **CPU Performance Mode:** No throttling, keeps CPU at full speed
-- **Network Buffers:** 16MB max (80x default) for smooth streaming
-- **USB Power Management:** Disabled to prevent Bluetooth adapter sleep
-- **Bluetooth Class:** Persists audio sink advertisement
-
-**Performance impact:**
-- Slightly higher power consumption (~0.5W)
-- Eliminates audio stuttering and dropouts
-- Ensures consistent low latency
-
----
-
-### Step 11: Verify Everything Works
-
-```bash
-# 1. Check service is running
-sudo systemctl status turntable-server
-
-# 2. View live logs
-sudo journalctl -u turntable-server -f
-
-# 3. Check status API
-curl http://localhost/api/airplay/status
-
-# 4. Verify Bluetooth device is connected and trusted
-bluetoothctl info <YOUR_DEVICE_MAC> | grep -E "(Connected|Trusted)"
-# Both should be "yes"
-
-# 5. Check BlueALSA has audio stream (play music first!)
-bluealsa-cli list-pcms
-# Should show your device's PCM when audio is playing
-```
-
----
-
-### Step 12: Verify Complete Setup
-
-**✅ Success Indicators Checklist**
-
-Before testing streaming, verify all components are working:
-
-```bash
-# 1. BlueALSA is running and registered A2DP sink profiles
-sudo systemctl status bluealsa
-# Should show: "Exporting media endpoint object: /org/bluez/hci0/A2DP/SBC/sink/1"
-
-bluealsa-cli status
-# Should show:
-#   Profiles:
-#     A2DP-source : SBC  
-#     A2DP-sink   : SBC
-
-# 2. Bluetooth class is correct
-bluetoothctl show | grep Class
-# MUST show: Class: 0x00200414 (not 0x00000414)
-
-# 3. bt-agent is running
-sudo systemctl status bt-agent
-# Should show: "Agent registered"
-
-# 4. Device is connected AND trusted
-bluetoothctl info <YOUR_DEVICE_MAC> | grep -E "(Connected|Trusted)"
-# Both should show: yes
-
-# 5. Turntables: the Bluetooth LED is solid (not flashing) when connected
-
-# 6. Server is running
-sudo systemctl status turntable-server
-# Should show: active (running)
-
-# 7. When playing music, audio stream appears
-bluealsa-cli list-pcms
-# Should show PCM device for your source when audio is playing
-
-# 8. Performance optimizations applied
-cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor | sort -u
-# Should show: performance
-
-cat /proc/sys/net/core/rmem_max
-# Should show: 16777216
-```
-
-**If all checks pass, you're ready to stream! If any fail, see troubleshooting section.**
-
----
-
-### Step 13: Play Something
-
-Open `http://airvinyl.local/`, check that your device says "Connected" and that at least one speaker is ticked, then start some music. The page changes to "Playing" and the speakers start within a couple of seconds.
-
----
-
 ## 🔧 Troubleshooting
 
-### Bluetooth Connection Issues
+Start by running the installer again. It puts back anything that's missing or stopped.
 
-**Device won't connect:**
+**A device can't find or connect to the Pi**
 ```bash
-# 1. Verify Bluetooth class (MOST COMMON ISSUE)
-bluetoothctl show | grep Class
-# MUST show "Class: 0x00200414" not "0x00000414"
+systemctl status bluetooth bluealsa bt-agent   # all three should be active
+bluealsa-cli status                            # should list "A2DP-sink"
+hciconfig hci0 class                           # should say "Audio/Video, Loudspeaker"
+```
+Check that **Visible to new devices** is on. If it still won't connect, tap **Forget** on the control page, forget `airvinyl` on the device too, and pair again.
 
-# Fix if wrong:
-sudo hciconfig hci0 class 0x200414
-
-# 2. Check bt-agent is running
-sudo systemctl status bt-agent
-# If not running:
-sudo systemctl start bt-agent
-
-# 3. Make Pi discoverable
-bluetoothctl discoverable on
-bluetoothctl pairable on
-
-# 4. Verify BlueALSA registered A2DP sink
-bluealsa-cli status
-# Should show:
-#   Profiles:
-#     A2DP-source : SBC
-#     A2DP-sink   : SBC
-
-# If A2DP-sink is missing, restart BlueALSA:
-sudo systemctl restart bluealsa
-sudo journalctl -u bluealsa | grep "Exporting media endpoint"
-# Should show: "Exporting media endpoint object: /org/bluez/hci0/A2DP/SBC/sink/1"
-
-# 5. Reset device Bluetooth (for turntables)
-# Hold Bluetooth button for 10 seconds (off), wait 5 seconds, hold again (pairing mode)
-
-# 6. Remove device and re-pair with trust-first approach
-bluetoothctl remove <DEVICE_MAC>
-bluetoothctl scan on
-# Wait for device to appear, then IMMEDIATELY:
-bluetoothctl trust <DEVICE_MAC>
-bluetoothctl scan off
-# Wait 5-10 seconds for automatic connection
+**It's connected, but there's no sound**
+```bash
+bluealsa-cli list-pcms                         # lists your device while it's connected
+systemctl is-active bluealsa-aplay             # should be "inactive", or it takes the audio
+curl -s http://localhost/api/airplay/status    # playback state, input level, last error
 ```
 
-**Device connects but disconnects immediately (connection flapping):**
+**Audio skips or cuts out**
 ```bash
-# ROOT CAUSE: Device not trusted before connection attempt
-# SOLUTION: Trust the device
-bluetoothctl trust <DEVICE_MAC>
-
-# Verify trust status
-bluetoothctl info <DEVICE_MAC> | grep Trusted
-# Should show "Trusted: yes"
-
-# If still flapping, remove and re-pair with trust-first:
-bluetoothctl remove <DEVICE_MAC>
-# Put device in pairing mode
-bluetoothctl scan on
-# When device appears:
-bluetoothctl trust <DEVICE_MAC>
-bluetoothctl scan off
-# Wait for automatic connection
+iw dev wlan0 get power_save                    # should be "off"
+cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor   # should be "performance"
 ```
+Move the Pi closer to the router, or use Ethernet if it has it. On the Zero 2 W, Wi-Fi and Bluetooth share one radio.
 
-**Device was working but stopped connecting after reboot:**
+**Logs and restarting**
 ```bash
-# Check if Bluetooth class persisted
-bluetoothctl show | grep Class
-# If it shows 0x00000414 instead of 0x00200414:
-
-# Verify bluetooth-class.service is enabled
-sudo systemctl status bluetooth-class.service
-
-# If not enabled or failing:
-sudo systemctl enable bluetooth-class.service
-sudo systemctl start bluetooth-class.service
-
-# Manually set class and restart Bluetooth
-sudo hciconfig hci0 class 0x200414
-sudo systemctl restart bluetooth
-
-# Device should reconnect automatically if trusted
-bluetoothctl info <DEVICE_MAC> | grep -E "(Connected|Trusted)"
-```
-
-### Audio Stream Issues
-
-**Server can't find audio stream:**
-```bash
-# 1. Make sure device is connected AND music is playing
-bluetoothctl info <DEVICE_MAC> | grep Connected
-# Should be "yes"
-
-# 2. Check BlueALSA has the PCM stream
-bluealsa-cli list-pcms
-# Should show device when music is playing
-
-# 3. Make sure bluealsa-aplay is disabled
-sudo systemctl status bluealsa-aplay
-# Should be "inactive (dead)"
-
-# 4. Check server logs
-sudo journalctl -u turntable-server -n 50
-
-# 5. Restart server
+journalctl -u turntable-server -f
 sudo systemctl restart turntable-server
-```
-
-**Audio cuts out or stutters:**
-```bash
-# 1. Check playback state and stream health
-curl http://localhost/api/airplay/status
-
-# 2. Verify CPU is in performance mode
-cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
-# Should show "performance"
-
-# 3. Check network buffers
-cat /proc/sys/net/core/rmem_max
-# Should show "16777216"
-
-# 4. View real-time logs for warnings
-sudo journalctl -u turntable-server -f
-```
-
-### Service Issues
-
-**Service won't start:**
-```bash
-# Check detailed error logs
-sudo journalctl -u turntable-server -n 50 --no-pager
-
-# Verify binary exists and is executable
-ls -l ~/pipewire-turntable-server
-# Should show "-rwxr-xr-x"
-
-# Test running manually
-cd ~
-./pipewire-turntable-server
-# Check for errors
-
-# Verify BlueALSA is running
-sudo systemctl status bluealsa
-
-# Verify device is connected
-bluetoothctl devices
-bluetoothctl info <DEVICE_MAC>
-```
-
-**Service management commands:**
-```bash
-# Start service
-sudo systemctl start turntable-server
-
-# Stop service
-sudo systemctl stop turntable-server
-
-# Restart service
-sudo systemctl restart turntable-server
-
-# View status
-sudo systemctl status turntable-server
-
-# View logs (live)
-sudo journalctl -u turntable-server -f
-
-# View logs (last 50 lines)
-sudo journalctl -u turntable-server -n 50
 ```
 
 ---
@@ -951,11 +193,7 @@ curl -X POST http://airvinyl.local/api/airplay/targets -H 'Content-Type: applica
 
 ### Environment Variables
 
-Set in the systemd service file:
-
-```bash
-sudo nano /etc/systemd/system/turntable-server.service
-```
+Put these in `/etc/default/airvinyl`, one per line. Updates leave that file alone.
 
 **Available variables:**
 - `BLUETOOTH_MAC` - Optional preferred Bluetooth source (e.g., `AA:BB:CC:DD:EE:FF`), used when several are connected. If unset, audio comes from whichever paired source is connected. Pair devices from the web page.
@@ -980,32 +218,42 @@ sudo nano /etc/systemd/system/turntable-server.service
 - `CAPTURE_CMD` - Shell command that writes raw PCM to stdout, replacing BlueALSA (e.g. `ffmpeg -re -i song.flac -f s16le -ar 44100 -ac 2 -`). Use with `CAPTURE_FORMAT` (`S16_LE`), `CAPTURE_RATE`, and `CAPTURE_CHANNELS`. Lets you run and test the whole thing on a Mac.
 
 **Example:**
-```ini
-[Service]
-Environment="AIRPLAY_TARGETS=Living Room,Kitchen"
-Environment="RUST_LOG=info"
+```bash
+AIRPLAY_TARGETS="Living Room,Kitchen"
+AIRPLAY_IDLE_TIMEOUT_SECS=120
 ```
 
-After editing, reload and restart:
+Then restart:
 ```bash
-sudo systemctl daemon-reload
 sudo systemctl restart turntable-server
 ```
 
-### Build-Time Configuration
+---
 
-Edit [src/pipewire-turntable-server.rs](src/pipewire-turntable-server.rs) and rebuild:
+## 🛠️ Building from Source
 
-```rust
-const CHUNK_SIZE: usize = 4096;           // Audio chunk size
-const SERVER_PORT: u16 = 80;              // HTTP port (requires CAP_NET_BIND_SERVICE)
+On a Mac or Linux PC with Docker and [cross](https://github.com/cross-rs/cross) (`cargo install cross`):
+
+```bash
+git clone https://github.com/imaustink/airvinyl.git && cd airvinyl
+./build.sh pi                              # build and pack dist/airvinyl-aarch64.tar.gz
+./build.sh pi <your-username>@airvinyl.local   # ...and install it on the Pi
 ```
 
-**Rebuild and deploy:**
+You can also build on the Pi itself with `cargo build --release`, then `sudo ./install.sh`. It's slow, and a Zero 2 W may run out of memory.
+
+To publish a release, push a tag such as `v0.2.0`. GitHub Actions builds the bundle that the installer downloads.
+
+### Testing on Mac (Development Only)
+
+Bluetooth capture only works on Linux, but `CAPTURE_CMD` lets you feed in any audio and test everything else on a Mac, including streaming to real AirPlay speakers:
+
 ```bash
-cross build --target aarch64-unknown-linux-gnu --release
-scp target/aarch64-unknown-linux-gnu/release/pipewire-turntable-server pi@airvinyl.local:~/
-ssh pi@airvinyl.local "sudo systemctl restart turntable-server"
+./build.sh
+HTTP_PORT=8080 \
+CAPTURE_CMD='ffmpeg -loglevel quiet -re -i song.flac -f s16le -ar 44100 -ac 2 -' \
+./target/release/pipewire-turntable-server
+# open http://localhost:8080/ and pick a speaker
 ```
 
 ---
@@ -1073,9 +321,9 @@ ssh pi@airvinyl.local "sudo systemctl restart turntable-server"
 Understanding what happens during a successful connection:
 
 1. **Device enters pairing mode** - Broadcasts that it's an A2DP source looking for a sink
-2. **Pi is discoverable** - The device sees "airvinyl" (class 0x00200414) as available audio device
+2. **Pi is discoverable** - The device sees "airvinyl" as available audio device
 3. **Device initiates connection** - Connects TO the Pi (not the other way around)
-4. **BlueZ accepts connection** - Because Bluetooth class 0x00200414 is set (Audio/Video device)
+4. **BlueZ accepts connection** - The Pi presents itself as a loudspeaker
 5. **The device queries SDP** - Asks "do you support A2DP sink service?"
 6. **BlueALSA responds** - "Yes, A2DP SBC sink available at /org/bluez/hci0/A2DP/SBC/sink/1"
 7. **Authentication** - bt-agent auto-accepts with NoInputNoOutput mode (no PIN required)
@@ -1086,319 +334,11 @@ Understanding what happens during a successful connection:
 **Why previous connection attempts fail:**
 - **Without BlueALSA:** PipeWire/WirePlumber alone doesn't register A2DP profiles with BlueZ's SDP server. The device queries SDP and gets "0 services" response.
 - **Without trust:** Authentication fails repeatedly, causing connection flapping (connect/disconnect loops).
-- **Without correct class:** The device doesn't recognize Pi as audio receiver (class 0x00000414 = generic computer, not audio device).
-
-### Bluetooth Connection Process (Technical Details)
-
-Understanding what happens during a successful connection:
-
-1. **Device enters pairing mode** - Broadcasts that it's an A2DP source looking for a sink
-2. **Pi is discoverable** - The device sees "airvinyl" (class 0x00200414) as available audio device
-3. **Device initiates connection** - Connects TO the Pi (not the other way around)
-4. **BlueZ accepts connection** - Because Bluetooth class 0x00200414 is set (Audio/Video device)
-5. **The device queries SDP** - Asks "do you support A2DP sink service?"
-6. **BlueALSA responds** - "Yes, A2DP SBC sink available at /org/bluez/hci0/A2DP/SBC/sink/1"
-7. **Authentication** - bt-agent auto-accepts with NoInputNoOutput mode (no PIN required)
-8. **Trust check** - Connection succeeds because device was trusted beforehand
-9. **Connection established** - The device shows solid LED, Pi shows "Connected: yes"
-10. **Audio streaming begins** - BlueALSA creates PCM stream when the device plays music
-
-**Why previous attempts failed:**
-- **Without BlueALSA:** PipeWire/WirePlumber alone doesn't register A2DP profiles with BlueZ's SDP server. The device queries SDP and gets "0 services" response.
-- **Without trust:** Authentication fails repeatedly, causing connection flapping (connect/disconnect loops).
-- **Without correct class:** The device doesn't recognize Pi as audio receiver (class 0x00000414 = generic computer, not audio device).
-
-```bash
-# 1. FIRST: Verify Bluetooth class is correct (most common issue)
-bluetoothctl show | grep Class
-# MUST show "Class: 0x00200414" - if it shows "0x00000414" the Pi is NOT
-# advertising as an audio sink and devices won't see it as an audio receiver!
-
-# Fix incorrect class:
-sudo hciconfig hci0 class 0x200414
-bluetoothctl show | grep Class  # Verify it's now 0x00200414
-
-# 2. Check if bt-agent is running (required for accepting pairing requests)
-ps aux | grep bt-agent
-# If not running, start it:
-sudo systemctl status bt-agent
-sudo systemctl start bt-agent
-
-# 3. Make sure Pi is discoverable and pairable
-bluetoothctl discoverable on
-bluetoothctl pairable on
-bluetoothctl show | grep -E "(Discoverable|Pairable|Class)"
-# Should show:
-#   Discoverable: yes
-#   Pairable: yes  
-#   Class: 0x00200414
-
-# 4. If previously paired, remove the device and re-pair
-bluetoothctl devices
-bluetoothctl remove XX:XX:XX:XX:XX:XX
-
-# 5. Put your device in pairing mode and select "airvinyl" from its Bluetooth menu
-# The Pi will automatically accept the pairing request
-
-# 6. CRITICAL: After pairing, TRUST the device
-bluetoothctl trust XX:XX:XX:XX:XX:XX
-bluetoothctl info XX:XX:XX:XX:XX:XX | grep -E "(Connected|Trusted)"
-# Both should show "yes"
-```
-
-### If audio stream not found:
-```bash
-# 1. Verify PipeWire is running
-systemctl --user status pipewire pipewire-pulse
-
-# 2. Check if device is connected and trusted
-bluetoothctl info XX:XX:XX:XX:XX:XX | grep -E "Connected|Trusted"
-
-# 3. Start playing music on your device
-
-# 4. Check server logs
-sudo journalctl -u turntable-server -f
-
-# 5. If needed, restart the server
-sudo systemctl restart turntable-server
-```
-
-### If service won't start:
-```bash
-# Check logs for errors
-sudo journalctl -u turntable-server -n 50
-
-# Verify PipeWire is running
-systemctl --user status pipewire pipewire-pulse
-
-# Verify device is connected AND trusted
-bluetoothctl devices
-bluetoothctl info XX:XX:XX:XX:XX:XX | grep -E "Connected|Trusted"
-# Both should be "yes"
-
-# Make sure music is playing on your device
-# Then restart the server
-sudo systemctl restart turntable-server
-```
-
-### If audio cuts out:
-```bash
-# Check playback state and stream health
-curl http://localhost/api/airplay/status
-
-# View real-time logs
-sudo journalctl -u turntable-server -f
-
-# Restart service
-sudo systemctl restart turntable-server
-```
-
-### Service management:
-```bash
-# Restart service
-sudo systemctl restart turntable-server
-
-# Stop service
-sudo systemctl stop turntable-server
-
-# Start service
-sudo systemctl start turntable-server
-
-# View status
-sudo systemctl status turntable-server
-```
+- **Without correct class:** The device doesn't recognize Pi as audio receiver.
 
 ---
 
-## 🚀 Performance Optimizations
-
-These optimizations ensure real-time audio streaming with no power-saving interference:
-
-### Complete Optimization Script (Recommended)
-```bash
-# Create /etc/rc.local for CPU and USB optimizations
-sudo bash -c 'cat > /etc/rc.local' << 'EOF'
-#!/bin/bash
-# Performance optimizations for audio streaming
-
-# Set CPU governor to performance mode (no throttling)
-echo performance | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor > /dev/null
-
-# Set Bluetooth class to Audio Sink
-/usr/bin/hciconfig hci0 class 0x200414
-
-# Disable USB power management
-for usb in /sys/bus/usb/devices/*/power/control; do
-  echo on > $usb 2>/dev/null
-done
-
-exit 0
-EOF
-
-sudo chmod +x /etc/rc.local
-
-# Optimize network buffers for streaming
-sudo bash -c 'cat >> /etc/sysctl.conf' << 'EOF'
-
-# Network buffer optimization for audio streaming
-net.core.rmem_max = 16777216
-net.core.wmem_max = 16777216
-net.core.rmem_default = 1048576
-net.core.wmem_default = 1048576
-EOF
-
-# Apply network buffer settings immediately
-sudo sysctl -p
-```
-
-### Verify Optimizations
-```bash
-# Check CPU governor (should show "performance")
-cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor | sort -u
-
-# Check network buffers (should show 16777216)
-cat /proc/sys/net/core/rmem_max
-
-# Check Bluetooth class (should show 0x00200414)
-bluetoothctl show | grep Class
-
-# Check USB power management (should show "on")
-cat /sys/bus/usb/devices/*/power/control | sort -u
-```
-
-### What These Do
-- **CPU Governor:** Keeps CPU at full speed, no dynamic scaling (eliminates audio stuttering)
-- **Network Buffers:** 16MB max (80x larger than default 208KB) for smooth network streaming
-- **USB Power Management:** Disabled to prevent Bluetooth adapter from sleeping
-- **Service Priority:** `Nice=-10` gives audio streaming higher scheduler priority
-
-### Performance Impact
-- **CPU Usage:** ~5-10% on Pi 4, ~15-20% on Pi Zero 2 W
-- **Memory:** ~10MB
-- **Power:** Slightly higher (~0.5W more) due to performance mode, but ensures glitch-free audio
-
----
-
-## 🎛️ Configuration
-
-### Runtime Configuration (No rebuild required)
-
-Pair and switch devices from the web page. Audio comes from whichever paired source is connected. If you keep several connected at once, prefer one with the `BLUETOOTH_MAC` environment variable:
-
-```bash
-# Edit the service file
-sudo nano /etc/systemd/system/turntable-server.service
-
-# Add this line under [Service]:
-Environment="BLUETOOTH_MAC=XX:XX:XX:XX:XX:XX"
-
-# Reload and restart
-sudo systemctl daemon-reload
-sudo systemctl restart turntable-server
-```
-
-If `BLUETOOTH_MAC` is not set, or that device isn't connected, the server uses the first connected Bluetooth A2DP source.
-
-### Building from Source
-
-To modify the port or other constants:
-
-```bash
-# Clone the repository
-git clone <repo>
-cd airvinyl
-
-# Edit src/pipewire-turntable-server.rs to customize:
-# - Server port: SERVER_PORT constant
-
-# Build using any method from Step 8:
-# Option A (cross): cross build --target aarch64-unknown-linux-gnu --release
-# Option B (musl): cargo build --release --target aarch64-unknown-linux-gnu
-# Option C (Pi): cargo build --release
-
-# Deploy and restart
-scp target/aarch64-unknown-linux-gnu/release/pipewire-turntable-server pi@<PI_IP>:~/
-ssh pi@<PI_IP> "sudo systemctl restart turntable-server"
-```
-
-### Testing on Mac (Development Only)
-
-Bluetooth capture only works on Linux, but `CAPTURE_CMD` lets you feed in any audio and test everything else on a Mac, including streaming to real AirPlay speakers:
-
-```bash
-./build.sh
-HTTP_PORT=8080 \
-CAPTURE_CMD='ffmpeg -loglevel quiet -re -i song.flac -f s16le -ar 44100 -ac 2 -' \
-./target/release/pipewire-turntable-server
-# open http://localhost:8080/ and pick a speaker
-```
-
-### Configuration Constants
-
-```rust
-const CHUNK_SIZE: usize = 4096;              // Audio chunk size
-const SERVER_PORT: u16 = 80;                 // HTTP server port (requires CAP_NET_BIND_SERVICE)
-```
-
-**Note:** Port 80 requires special privileges. The systemd service uses `AmbientCapabilities=CAP_NET_BIND_SERVICE` to allow the non-root user to bind to port 80.
-
----
-
-## 📝 Quick Reference
-
-**Check service status:**
-```bash
-sudo systemctl status turntable-server
-```
-
-**Restart service:**
-```bash
-sudo systemctl restart turntable-server
-```
-
-**View live logs:**
-```bash
-sudo journalctl -u turntable-server -f
-```
-
-**Check playback status:**
-```bash
-curl http://localhost/api/airplay/status
-```
-
-**Verify Bluetooth configuration (CRITICAL):**
-```bash
-# Check Bluetooth class - MUST be 0x00200414
-bluetoothctl show | grep Class
-
-# Fix if wrong:
-sudo hciconfig hci0 class 0x200414
-
-# Check discoverable/pairable:
-bluetoothctl show | grep -E "(Discoverable|Pairable)"
-```
-
-**Connect device (device connects TO Pi, not from Pi):**
-```bash
-# Put device in pairing mode, it will connect to "airvinyl"
-# After connection, trust the device:
-bluetoothctl trust XX:XX:XX:XX:XX:XX
-```
-
-**List paired devices:**
-```bash
-bluetoothctl devices
-```
-
-**Check if device is connected and trusted:**
-```bash
-bluetoothctl info XX:XX:XX:XX:XX:XX | grep -E "(Connected|Trusted)"
-# Both should show "yes"
-```
-
----
-
-## 🛠️ Technical Details
+## 🔩 Implementation Notes
 
 ### Implementation
 - **Language:** Rust 1.93.0
@@ -1459,10 +399,12 @@ airvinyl/
 ├── config/
 │   ├── airvinyl-tuning.service         # Boot-time OS tuning for AirPlay
 │   ├── airvinyl-wifi-powersave.conf    # NetworkManager: keep Wi-Fi power saving off
-│   ├── bluetooth-main.conf.example     # Bluetooth configuration
-│   └── config.example.json             # App configuration template
+│   ├── bluetooth-main.conf             # Bluetooth name and device type
+│   └── bt-agent.service                # Accepts pairing without a PIN
 ├── Cargo.toml                          # Rust dependencies
-├── build.sh                            # Local Mac build script
+├── install.sh                          # Sets up or updates a Pi
+├── build.sh                            # Builds for Mac or Pi, packs releases
+├── turntable-server.service            # The systemd service
 └── README.md                           # This file
 ```
 
@@ -1541,16 +483,4 @@ A: Not really. The 1–2 second AirPlay delay puts the sound well behind the pic
 
 ## 📞 Getting Help
 
-1. **Start with troubleshooting section above** - covers 90% of issues
-2. **Check Bluetooth class:** `bluetoothctl show | grep Class` → Must be `0x00200414`
-3. **Verify BlueALSA:** `bluealsa-cli status` → Should show "A2DP-sink : SBC"
-4. **Check logs:** `sudo journalctl -u turntable-server -f`
-5. **Open an issue** on GitHub with logs and configuration details
-
----
-
-**Setup time:** ~15-20 minutes on fresh Raspberry Pi  
-**Difficulty:** Intermediate (basic Linux/SSH knowledge helpful)  
-**Result:** Professional-quality network audio streaming from any Bluetooth device
-
-Happy streaming! 🎵
+Try the [troubleshooting](#-troubleshooting) steps first. If you're still stuck, open an issue with your Pi model, what you're connecting, and the output of `journalctl -u turntable-server -n 100`.

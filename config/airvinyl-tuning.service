@@ -12,7 +12,7 @@ Before=turntable-server.service
 Type=oneshot
 RemainAfterExit=yes
 # No CPU frequency scaling jitter
-ExecStart=/bin/sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g"; done'
+ExecStart=-/bin/sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g"; done'
 # Keep the Wi-Fi radio awake between audio packets (biggest cause of dropouts).
 # Needs the `iw` package; config/airvinyl-wifi-powersave.conf keeps it off
 # across reconnects on NetworkManager systems.
