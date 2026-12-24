@@ -2,154 +2,440 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141312" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="airvinyl">
+<meta name="color-scheme" content="light dark">
 <title>airvinyl</title>
 <style>
   :root {
-    --bg: #f6f4ef; --card: #fff; --text: #1d1b18; --muted: #6b665d; --line: #e4e0d6;
-    --accent: #b5462b; --accent-text: #fff; --ok: #2f7d4f; --warn: #a66a00; --err: #b3261e;
-    --meter-bg: #ebe7dd;
+    --bg: #f5f3ee;
+    --surface: #ffffff;
+    --sunken: #ece9e2;
+    --text: #1c1b19;
+    --text-2: #5f5b54;
+    --text-3: #8c877e;
+    --line: rgba(28, 27, 25, 0.09);
+    --accent: #b0432a;
+    --on-accent: #ffffff;
+    --ok: #3d7a52;
+    --warn: #a2650f;
+    --err: #b02f25;
+    --vinyl: #1b1a19;
+    --vinyl-groove: #262423;
+    --shadow: 0 1px 2px rgba(28, 27, 25, 0.06), 0 1px 1px rgba(28, 27, 25, 0.04);
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+    --fast: 120ms;
+    --mid: 220ms;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #151412; --card: #1f1d1a; --text: #f0ece4; --muted: #a39d92; --line: #34312c;
-      --accent: #e0714f; --accent-text: #1a0f0b; --ok: #5cc28a; --warn: #e3a63a; --err: #f08a80;
-      --meter-bg: #2c2925;
+      --bg: #141312;
+      --surface: #1e1d1b;
+      --sunken: #282624;
+      --text: #f0ede7;
+      --text-2: #aaa59c;
+      --text-3: #7a756d;
+      --line: rgba(240, 237, 231, 0.08);
+      --accent: #d9694a;
+      --on-accent: #1a0d08;
+      --ok: #6cbf8b;
+      --warn: #dba24a;
+      --err: #ee8277;
+      --vinyl: #0c0c0b;
+      --vinyl-groove: #191817;
+      --shadow: none;
     }
   }
+
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
-  h1 { font-size: 1.5rem; margin: 0 0 4px; letter-spacing: -0.01em; }
-  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
-       margin: 0 0 12px; font-weight: 600; }
-  .sub { color: var(--muted); margin: 0 0 20px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-          padding: 16px; margin-bottom: 16px; }
-  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .spread { justify-content: space-between; }
-  .phase { font-size: 1.25rem; font-weight: 600; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: var(--muted); }
-  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.err { background: var(--err); }
-  .muted { color: var(--muted); font-size: 0.9rem; }
-  .error { color: var(--err); font-size: 0.9rem; margin-top: 8px; }
-  .note { color: var(--muted); font-size: 0.9rem; margin-top: 8px; }
-  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--card);
-           color: var(--text); padding: 8px 14px; cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-  button:disabled { opacity: 0.5; cursor: default; }
-  .meter { position: relative; height: 8px; background: var(--meter-bg); border-radius: 4px; overflow: hidden; margin-top: 12px; }
-  .meter > div { height: 100%; background: var(--ok); width: 0; transition: width 0.3s; }
-  .meter > .thresh { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--muted); }
-  ul.speakers { list-style: none; margin: 0; padding: 0; }
-  ul.speakers li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
-  ul.speakers li:first-child { border-top: 0; }
-  ul.speakers label { flex: 1; display: flex; gap: 10px; align-items: center; cursor: pointer; min-width: 0; }
-  ul.speakers .name { font-weight: 500; }
-  ul.speakers .meta { color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
-  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
-  input[type=range] { flex: 1; accent-color: var(--accent); min-width: 120px; }
-  input[type=text] { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line);
-                     background: var(--bg); color: var(--text); width: 6em; }
-  .pair { display: flex; gap: 6px; align-items: center; }
-  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
-  .tag { font-size: 0.75rem; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-  .tag.ok { color: var(--ok); border-color: currentColor; }
-  a { color: var(--accent); }
-  code { font-size: 0.9em; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 400 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button, input { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ---- Shell ------------------------------------------------------------ */
+  .app {
+    max-width: 560px;
+    margin: 0 auto;
+    padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+             calc(32px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; margin-bottom: 8px; }
+  .brand { font-size: 17px; font-weight: 600; }
+  .brand-sub { color: var(--text-3); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .layout { display: grid; gap: 16px; }
+  .col { display: grid; gap: 16px; align-content: start; }
+  @media (min-width: 900px) {
+    .app { max-width: 1040px; padding-left: 32px; padding-right: 32px; padding-top: 24px; }
+    .layout { grid-template-columns: 400px 1fr; gap: 24px; align-items: start; }
+    .layout > .col:first-child { position: sticky; top: 24px; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    min-height: 60px; padding: 12px 12px 4px 20px;
+  }
+  .card-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .card-head .aside { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 14px; }
+  .card-foot { padding: 12px 20px 16px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 13px; }
+
+  /* ---- Buttons ---------------------------------------------------------- */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 40px; padding: 0 16px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--sunken); color: var(--text);
+    font-size: 15px; font-weight: 500; cursor: pointer; white-space: nowrap;
+    transition: background-color var(--fast) var(--ease), opacity var(--fast) var(--ease), transform var(--fast) var(--ease);
+  }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+  .btn.quiet { background: transparent; border-color: transparent; color: var(--text-2); padding: 0 8px; }
+  .btn.icon { width: 40px; padding: 0; }
+  .btn.small { min-height: 36px; padding: 0 12px; font-size: 14px; }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  @media (hover: hover) {
+    .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--sunken) 88%, var(--text)); }
+    .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, #000); }
+    .btn.quiet:hover:not(:disabled) { background: var(--sunken); }
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+  svg { stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---- Now playing ------------------------------------------------------ */
+  .now { padding: 20px; }
+  .now-top { display: flex; align-items: center; gap: 20px; }
+  .now-text { min-width: 0; flex: 1; }
+  .phase { display: flex; align-items: center; gap: 8px; font-size: 22px; font-weight: 600; line-height: 1.25; }
+  .dest { margin-top: 4px; color: var(--text-2); font-size: 15px; overflow-wrap: anywhere; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.err { background: var(--err); }
+
+  /* The record: grooves and label turn at 33⅓ rpm while audio streams. */
+  .disc {
+    position: relative; flex: none; width: 104px; aspect-ratio: 1; border-radius: 50%;
+    background: var(--vinyl);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  }
+  .platter {
+    position: absolute; inset: 0; border-radius: 50%;
+    background:
+      radial-gradient(circle, var(--surface) 0 2.4%, transparent 2.8%),
+      radial-gradient(circle, var(--accent) 0 30%, var(--vinyl) 30.5% 33%, transparent 33.5%),
+      repeating-radial-gradient(circle, var(--vinyl) 0 1.2px, var(--vinyl-groove) 1.2px 2.4px);
+    animation: spin 1.8s linear infinite;
+    animation-play-state: paused;
+  }
+  .platter::after {           /* a print mark on the label, so the turn reads */
+    content: ""; position: absolute; left: 43%; top: 26%; width: 14%; height: 3%;
+    border-radius: 2px; background: rgba(255, 255, 255, 0.6);
+  }
+  .disc::after {              /* the sheen stays put while the record turns */
+    content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(from 20deg, transparent 0 8%, rgba(255,255,255,0.08) 14%, transparent 22% 58%,
+                rgba(255,255,255,0.05) 64%, transparent 72%);
+  }
+  .disc.spinning .platter { animation-play-state: running; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .platter { animation: none; } }
+
+  .transport { width: 100%; min-height: 48px; margin-top: 20px; }
+
+  .readout { margin-top: 20px; }
+  .readout-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+                 font-size: 13px; color: var(--text-3); }
+  .readout-row .val { color: var(--text-2); }
+
+  /* Input level, with the point that counts as a needle drop marked */
+  .meter { position: relative; height: 8px; margin: 8px 0 4px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+  .meter-fill {
+    position: absolute; inset: 0; transform-origin: left; transform: scaleX(0);
+    background: var(--text-3); border-radius: 4px;
+    transition: transform var(--mid) var(--ease), background-color var(--mid) var(--ease);
+  }
+  .meter-fill.live { background: var(--accent); }
+  .meter-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); opacity: 0.5; }
+  .meter-scale { position: relative; height: 16px; font-size: 11px; color: var(--text-3); }
+  .meter-scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+
+  .volume { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .volume svg { width: 18px; height: 18px; color: var(--text-2); flex: none; }
+  .volume .num { width: 40px; text-align: right; font-size: 14px; color: var(--text-2); }
+  input[type=range] {
+    --pct: 0%;
+    flex: 1; min-width: 0; height: 44px; margin: 0; background: transparent;
+    -webkit-appearance: none; appearance: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 6px; border-radius: 3px;
+    background: linear-gradient(to right, var(--text-2) var(--pct), var(--sunken) var(--pct));
+  }
+  input[type=range].unset::-webkit-slider-runnable-track { background: var(--sunken); }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--sunken); }
+  input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--text-2); }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%;
+    background: #fff; border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 24px; height: 24px; border-radius: 50%;
+    background: #fff; border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  }
+
+  .msg { margin-top: 16px; padding: 12px 16px; border-radius: 10px; background: var(--sunken);
+         color: var(--text-2); font-size: 14px; }
+  .msg.err { color: var(--err); }
+  .stats { margin-top: 12px; font-size: 12px; color: var(--text-3); line-height: 1.6; }
+
+  /* ---- Lists ------------------------------------------------------------ */
+  .list { list-style: none; margin: 0; padding: 0 0 4px; }
+  .item {
+    display: flex; align-items: center; gap: 12px;
+    min-height: 60px; padding: 8px 12px 8px 20px;
+    border-top: 1px solid var(--line);
+  }
+  .item:first-child { border-top: 0; }
+  .item-text { flex: 1; min-width: 0; }
+  .item-name { font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item-meta { font-size: 13px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item-meta .on { color: var(--ok); }
+  .item-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+  .empty { padding: 12px 20px 20px; color: var(--text-3); font-size: 14px; }
+  .empty.err { color: var(--err); }
+
+  /* Speaker rows are toggles: tap anywhere on the row */
+  .pick { cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  .pick:active { background: var(--sunken); }
+  .pick.off { cursor: default; }
+  .pick.off:active { background: none; }
+  .pick.off .item-name { color: var(--text-3); }
+  .check {
+    width: 24px; height: 24px; flex: none; border-radius: 50%;
+    border: 1.5px solid var(--text-3);
+    display: grid; place-items: center; color: transparent;
+    transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+  }
+  .check svg { width: 14px; height: 14px; stroke-width: 2.5; }
+  .pick[aria-checked=true] .check { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .pick.off .check, .item.missing .check { border-style: dashed; opacity: 0.6; }
+
+  .pin { width: 72px; height: 36px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line);
+         background: var(--bg); font-size: 16px; text-align: center; }
+
+  /* Settings rows with switches */
+  .setting { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+             min-height: 64px; padding: 12px 20px; border-top: 1px solid var(--line); cursor: pointer; }
+  .setting:first-child { border-top: 0; }
+  .setting-text { min-width: 0; }
+  .setting-hint { font-size: 13px; color: var(--text-3); }
+  .switch {
+    -webkit-appearance: none; appearance: none; flex: none; margin: 0; cursor: pointer;
+    position: relative; width: 48px; height: 28px; border-radius: 14px; background: var(--sunken);
+    border: 1px solid var(--line);
+    transition: background-color var(--mid) var(--ease);
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+    transition: transform var(--mid) var(--ease);
+  }
+  .switch:checked { background: var(--ok); }
+  .switch:checked::after { transform: translateX(20px); }
+  .switch:disabled { opacity: 0.4; }
+
+  .links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .links a { color: var(--text-2); text-decoration: none; font-size: 14px; }
+  .links a:hover { color: var(--text); text-decoration: underline; }
+
+  /* Apply bar for a changed speaker selection */
+  .applybar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    padding: 12px calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    border-top: 1px solid var(--line);
+    transform: translateY(100%); visibility: hidden;
+    transition: transform var(--mid) var(--ease), visibility 0s var(--mid);
+  }
+  .applybar.show { transform: none; visibility: visible; transition: transform var(--mid) var(--ease); }
+  .applybar-in { max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 8px; }
+  .applybar-in .label { flex: 1; min-width: 0; font-size: 15px; color: var(--text-2); }
+  .applybar .btn { min-height: 44px; }
+  body.applying .app { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+  .toast {
+    position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); z-index: 20;
+    width: max-content; max-width: min(480px, calc(100% - 32px)); padding: 12px 16px; border-radius: 12px;
+    background: var(--text); color: var(--bg); font-size: 14px;
+    transform: translate(-50%, -8px); opacity: 0; pointer-events: none;
+    transition: transform var(--mid) var(--ease), opacity var(--mid) var(--ease);
+  }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; }
 </style>
 </head>
 <body>
-<main>
-  <h1>airvinyl</h1>
-  <p class="sub">Turntable → AirPlay</p>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="7 4 19 12 7 20 7 4"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6a1.4 1.4 0 0 1-1 .4H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.8"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+</svg>
 
-  <section class="card" aria-live="polite">
-    <div class="row spread">
-      <div class="row"><span id="dot" class="dot"></span><span id="phase" class="phase">…</span></div>
-      <div class="row">
-        <button id="play" class="primary">Play</button>
-        <button id="stop">Stop</button>
-      </div>
-    </div>
-    <div id="connected" class="muted"></div>
-    <div class="meter" title="Input level"><div id="level"></div><span id="thresh" class="thresh"></span></div>
-    <div class="row spread muted" style="margin-top:4px"><span id="levelText">No input</span><span id="quiet"></span></div>
-    <div class="row" style="margin-top:14px">
-      <span class="muted" aria-hidden="true">Vol</span>
-      <input id="volume" type="range" min="0" max="100" step="1" aria-label="Speaker volume">
-      <span id="volText" class="muted" style="width:3em;text-align:right"></span>
-    </div>
-    <label class="row muted" style="margin-top:6px;gap:8px;font-size:0.85rem">
-      <input id="volControl" type="checkbox"> Control speaker volume (set it when playback starts and while playing)
-    </label>
-    <div id="health" class="muted" style="margin-top:8px;font-size:0.8rem" hidden></div>
-    <div id="note" class="note" hidden></div>
-    <div id="error" class="error" hidden></div>
-  </section>
+<div class="app">
+  <header class="top">
+    <span class="brand">airvinyl</span>
+    <span class="brand-sub" id="source">Turntable to AirPlay</span>
+  </header>
 
-  <section class="card">
-    <div class="row spread">
-      <h2 style="margin:0">Turntable</h2>
-      <div class="row" style="gap:8px">
-        <span id="scanText" class="muted"></span>
-        <button id="scan">Scan</button>
-      </div>
-    </div>
-    <div id="btSource" class="muted" style="margin-top:8px"></div>
-    <p class="muted" style="margin:8px 0 4px">To add a turntable, put it in Bluetooth pairing mode, then Scan and press Pair.
-      Many turntables can also find <b id="btName">airvinyl</b> on their own while it's discoverable.</p>
-    <ul id="btDevices" class="speakers"><li class="muted">Loading…</li></ul>
-    <div id="btBusy" class="note" hidden></div>
-    <div id="btMsg" class="note" hidden></div>
-    <div id="btErr" class="error" hidden></div>
-    <div class="row spread" style="margin-top:12px">
-      <label class="row muted" style="gap:8px"><input id="btDiscoverable" type="checkbox"> Discoverable</label>
-      <label class="row muted" style="gap:8px"><input id="btAll" type="checkbox"> Show all devices <span id="btHidden"></span></label>
-    </div>
-  </section>
+  <div class="layout">
+    <div class="col">
+      <section class="card now" aria-live="polite" aria-label="Now playing">
+        <div class="now-top">
+          <div class="disc" id="disc" aria-hidden="true"><div class="platter"></div></div>
+          <div class="now-text">
+            <div class="phase"><span id="dot" class="dot"></span><span id="phase">Loading</span></div>
+            <div class="dest" id="dest"></div>
+          </div>
+        </div>
 
-  <section class="card">
-    <div class="row spread">
-      <h2 style="margin:0">Speakers</h2>
-      <button id="refresh">Refresh</button>
-    </div>
-    <p class="muted" style="margin:8px 0 4px">Pick one speaker, or several to play in sync. Streaming starts when the needle drops.</p>
-    <ul id="speakers" class="speakers"><li class="muted">Searching…</li></ul>
-    <div class="row" style="margin-top:12px">
-      <button id="save" class="primary" disabled>Use selected speakers</button>
-      <span id="saveMsg" class="muted"></span>
-    </div>
-  </section>
+        <button id="transport" class="btn transport"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Play</span></button>
 
-  <section class="card">
-    <h2>Other</h2>
-    <label class="row" style="gap:8px"><input id="enabled" type="checkbox"> AirPlay output on</label>
-    <p class="muted" style="margin:12px 0 0">
-      HTTP stream for VLC and browsers: <a id="streamLink" href="/stream">/stream</a> ·
-      <a href="/info">buffer info</a> · <a href="/api/airplay/status">status JSON</a>
-    </p>
-  </section>
-</main>
+        <div class="readout">
+          <div class="readout-row"><span>Input</span><span class="val num" id="levelText">No signal</span></div>
+          <div class="meter" title="Input level">
+            <div class="meter-fill" id="level"></div>
+            <div class="meter-tick" id="tick"></div>
+          </div>
+          <div class="meter-scale"><span id="tickLabel">needle drop</span></div>
+        </div>
+
+        <div class="volume">
+          <svg aria-hidden="true"><use href="#i-volume"/></svg>
+          <input id="volume" class="unset" type="range" min="0" max="100" step="1" aria-label="Speaker volume">
+          <span id="volText" class="num">–</span>
+        </div>
+
+        <div id="msg" class="msg" hidden></div>
+        <div id="stats" class="stats num" hidden></div>
+      </section>
+
+      <section class="card" aria-labelledby="bt-h">
+        <div class="card-head">
+          <h2 id="bt-h">Turntable</h2>
+          <div class="aside">
+            <span id="scanText" class="num"></span>
+            <button id="scan" class="btn small"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Scan</span></button>
+          </div>
+        </div>
+        <ul id="btDevices" class="list"><li class="empty">Loading</li></ul>
+        <div id="btMsg" class="msg" style="margin: 0 20px 16px" hidden></div>
+        <div class="card-foot">To add one, put the turntable in Bluetooth pairing mode, then Scan and tap Pair. Many turntables can also find <span id="btName">airvinyl</span> by themselves while it's discoverable.</div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card" aria-labelledby="spk-h">
+        <div class="card-head">
+          <h2 id="spk-h">Speakers</h2>
+          <div class="aside">
+            <span id="spkCount"></span>
+            <button id="refresh" class="btn icon quiet" aria-label="Search again"><svg aria-hidden="true"><use href="#i-refresh"/></svg></button>
+          </div>
+        </div>
+        <ul id="speakers" class="list"><li class="empty">Searching the network</li></ul>
+        <div class="card-foot">Pick several to play them in sync. The first one you pick keeps time for the group.</div>
+      </section>
+
+
+      <section class="card" aria-label="Settings">
+        <label class="setting">
+          <span class="setting-text">AirPlay output<span class="setting-hint" style="display:block">Play to the speakers when the needle drops</span></span>
+          <input id="enabled" class="switch" type="checkbox" role="switch">
+        </label>
+        <label class="setting">
+          <span class="setting-text">Set speaker volume<span class="setting-hint" style="display:block">Off leaves the volume to each speaker</span></span>
+          <input id="volControl" class="switch" type="checkbox" role="switch">
+        </label>
+        <label class="setting">
+          <span class="setting-text">Discoverable<span class="setting-hint" style="display:block">Lets a turntable find airvinyl by itself</span></span>
+          <input id="btDiscoverable" class="switch" type="checkbox" role="switch">
+        </label>
+        <label class="setting">
+          <span class="setting-text">Show all Bluetooth devices<span class="setting-hint" style="display:block" id="btHidden">Not just audio gear</span></span>
+          <input id="btAll" class="switch" type="checkbox" role="switch">
+        </label>
+        <div class="card-foot links">
+          <a id="streamLink" href="/stream">HTTP stream</a>
+          <a href="/info">Buffer info</a>
+          <a href="/api/airplay/status">Status JSON</a>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="applybar" id="applybar" role="region" aria-label="Speaker changes">
+  <div class="applybar-in">
+    <span class="label" id="applyLabel"></span>
+    <button id="cancel" class="btn quiet">Cancel</button>
+    <button id="save" class="btn primary">Use these</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
 const PHASES = {
-  disabled:   ["AirPlay off", ""],
-  idle:       ["Waiting for the needle", ""],
-  connecting: ["Connecting…", "warn"],
-  streaming:  ["Playing", "ok"],
-  paused:     ["Paused", "warn"],
-  standing_by:["Standing by", ""],
-  retrying:   ["Can't reach speakers", "err"],
+  disabled:    ["AirPlay is off", ""],
+  idle:        ["Waiting for the needle", ""],
+  connecting:  ["Connecting", "warn"],
+  streaming:   ["Playing", "ok"],
+  paused:      ["Paused", "warn"],
+  standing_by: ["Standing by", ""],
+  retrying:    ["Can't reach the speakers", "err"],
 };
 let status = null;
 let speakers = [];
-let selection = null;   // ordered list of speaker names chosen in the UI (null = untouched)
+let selection = null;      // speaker names picked in the UI, in order (null = untouched)
 let volumeDragging = false;
-let volumeSentAt = 0;       // when we last sent a volume, so polls don't snap the slider back
+let volumeSentAt = 0;      // when we last sent a volume, so polls don't snap the slider back
 let volumeTimer = null;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+let toastTimer = null;
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 4000);
+}
+function fail(e) { toast(e.message || String(e)); }
 
 async function api(path, body) {
   const opts = body === undefined ? {} : {
@@ -162,156 +448,251 @@ async function api(path, body) {
   return data;
 }
 
+const fmt = (n) => Number(n).toLocaleString();
 function dbToPct(db) { return Math.max(0, Math.min(100, (db + 70) / 70 * 100)); }
+// AirPlay reports hardware ids; show what people call the thing
+function modelName(m) {
+  if (!m) return null;
+  const known = {
+    "AudioAccessory1,1": "HomePod", "AudioAccessory1,2": "HomePod",
+    "AudioAccessory5,1": "HomePod mini", "AudioAccessory6,1": "HomePod",
+    "AppleTV5,3": "Apple TV", "AppleTV6,2": "Apple TV 4K",
+    "AppleTV11,1": "Apple TV 4K", "AppleTV14,1": "Apple TV 4K",
+  };
+  if (known[m]) return known[m];
+  if (/^(Mac|MacBook|iMac)/.test(m)) return "Mac";
+  return m;
+}
+function names(list) {
+  if (list.length <= 2) return list.join(" + ");
+  return list.slice(0, 2).join(", ") + " and " + (list.length - 2) + " more";
+}
 
+// ---- Now playing ----------------------------------------------------------
 function renderStatus() {
   const s = status; if (!s) return;
-  const [label, tone] = PHASES[s.phase] || [s.phase, ""];
+  let [label, tone] = PHASES[s.phase] || [s.phase, ""];
+  if (s.phase === "connecting" && s.targets.length > 2) label = "Connecting to " + s.targets.length + " speakers";
   $("phase").textContent = label;
   $("dot").className = "dot " + tone;
-  $("connected").textContent = s.connected.length
-    ? "→ " + s.connected.join(" + ") + (s.mode === "group" ? " (synced group)" : "")
-    : (s.targets.length ? "Speakers: " + s.targets.join(", ") : "No speakers picked yet");
-  $("play").disabled = !s.enabled || ["streaming", "connecting"].includes(s.phase);
-  $("stop").disabled = !["streaming", "paused", "connecting", "retrying"].includes(s.phase);
-  $("level").style.width = (s.signal_dbfs == null ? 0 : dbToPct(s.signal_dbfs)) + "%";
-  $("thresh").style.left = dbToPct(s.silence_threshold_dbfs) + "%";
-  $("levelText").textContent = s.signal_dbfs == null ? "No input" : s.signal_dbfs.toFixed(0) + " dBFS";
-  $("quiet").textContent = s.quiet_secs != null && s.quiet_secs > 3 ? "quiet " + Math.round(s.quiet_secs) + "s" : "";
-  let note = s.note || "";
-  if (s.phase === "retrying" && s.retry_in_secs != null) note = "Retrying in " + Math.ceil(s.retry_in_secs) + "s";
-  $("note").hidden = !note; $("note").textContent = note;
-  $("error").hidden = !s.last_error; $("error").textContent = s.last_error || "";
+  $("disc").classList.toggle("spinning", s.phase === "streaming");
+
+  $("dest").textContent = s.connected.length ? "On " + names(s.connected)
+    : s.targets.length ? (s.phase === "connecting" ? names(s.targets) : "Plays on " + names(s.targets))
+    : "Pick a speaker";
+
+  // One button: Stop while anything is happening, Play otherwise
+  const active = ["streaming", "paused", "connecting", "retrying"].includes(s.phase);
+  const tb = $("transport");
+  tb.dataset.action = active ? "stop" : "play";
+  tb.className = "btn transport" + (active ? "" : " primary");
+  tb.querySelector("use").setAttribute("href", active ? "#i-stop" : "#i-play");
+  tb.querySelector("span").textContent = active ? "Stop" : "Play";
+  if (!tb.dataset.sending) tb.disabled = !active && (!s.enabled || !s.targets.length);
+
+  const pct = s.signal_dbfs == null ? 0 : dbToPct(s.signal_dbfs);
+  const tick = dbToPct(s.silence_threshold_dbfs);
+  $("level").style.transform = "scaleX(" + pct / 100 + ")";
+  $("level").classList.toggle("live", s.signal_dbfs != null && s.signal_dbfs > s.silence_threshold_dbfs);
+  $("tick").style.left = tick + "%";
+  $("tickLabel").style.left = tick + "%";
+  let lvl = s.signal_dbfs == null ? "No signal" : s.signal_dbfs.toFixed(0) + " dBFS";
+  if (s.quiet_secs != null && s.quiet_secs > 3) lvl = "Quiet " + Math.round(s.quiet_secs) + " s · " + lvl;
+  $("levelText").textContent = lvl;
+
+  let msg = s.last_error || s.note || "";
+  if (s.phase === "retrying" && s.retry_in_secs != null) {
+    msg = (s.last_error ? s.last_error + ". " : "") + "Trying again in " + Math.ceil(s.retry_in_secs) + " s";
+  } else if (s.phase === "connecting" && s.targets.length > 2) {
+    msg = "Speakers are set up one at a time, so a big group takes a little while";
+  }
+  $("msg").hidden = !msg;
+  $("msg").textContent = msg;
+  $("msg").classList.toggle("err", !!s.last_error);
+
   $("enabled").checked = s.enabled;
   if (!volumeDragging && Date.now() - volumeSentAt > 1500) {
     $("volControl").checked = s.volume != null;
-    if (s.volume != null) $("volume").value = Math.round(s.volume * 100);
-    $("volText").textContent = s.volume == null ? "—" : Math.round(s.volume * 100) + "%";
+    if (s.volume != null) setVolumeUi(Math.round(s.volume * 100));
+    else { $("volText").textContent = "–"; $("volume").classList.add("unset"); }
   }
+
   const h = s.stream;
-  $("health").hidden = !h || s.phase !== "streaming";
+  $("stats").hidden = !h || s.phase !== "streaming";
   if (h) {
-    $("health").textContent = "Stream: " + h.packets_sent + " packets · " + h.underruns + " underruns · " +
-      h.retransmits_requested + " resent over Wi-Fi · " + s.frames_dropped + " capture drops";
+    $("stats").textContent = fmt(h.packets_sent) + " packets · " + fmt(h.underruns) + " underruns · " +
+      fmt(h.retransmits_requested) + " resent over Wi-Fi · " + fmt(s.frames_dropped) + " dropped";
   }
+  renderApplyBar();
 }
 
-function currentSelection() {
-  if (selection) return selection;
-  return status ? status.targets.slice() : [];
+function setVolumeUi(v) {
+  $("volume").value = v;
+  $("volume").style.setProperty("--pct", v + "%");
+  $("volume").classList.remove("unset");
+  $("volText").textContent = v + "%";
 }
+
+// ---- Speakers --------------------------------------------------------------
+function currentSelection() { return selection || (status ? status.targets.slice() : []); }
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+const matches = (t, sp) => same(t, sp.name) || same(t, sp.id);
 
 function renderSpeakers() {
   const ul = $("speakers");
-  ul.innerHTML = "";
+  ul.textContent = "";
   const sel = currentSelection();
-  const known = new Set(speakers.map((sp) => sp.name.toLowerCase()));
-  const missing = sel.filter((t) => !known.has(t.toLowerCase()) && !speakers.some((sp) => sp.id.toLowerCase() === t.toLowerCase()));
-  if (!speakers.length && !missing.length) {
-    ul.innerHTML = '<li class="muted">No AirPlay 2 speakers found.</li>';
-  }
-  for (const sp of speakers) {
-    const li = document.createElement("li");
-    const idx = sel.findIndex((t) => t.toLowerCase() === sp.name.toLowerCase() || t.toLowerCase() === sp.id.toLowerCase());
-    const label = document.createElement("label");
-    const cb = document.createElement("input");
-    cb.type = "checkbox"; cb.checked = idx >= 0;
-    cb.disabled = !sp.supported && idx < 0;
-    cb.addEventListener("change", () => {
-      let next = currentSelection().filter((t) => t.toLowerCase() !== sp.name.toLowerCase() && t.toLowerCase() !== sp.id.toLowerCase());
-      if (cb.checked) next.push(sp.name);
-      selection = next; renderSpeakers();
-    });
-    const text = document.createElement("div");
-    text.style.minWidth = "0";
-    const name = document.createElement("div"); name.className = "name"; name.textContent = sp.name;
-    const meta = document.createElement("div"); meta.className = "meta";
-    meta.textContent = [sp.model, sp.address, idx === 0 && sel.length > 1 ? "sync leader" : null,
-      sp.supported ? null : "not supported (needs Apple MFi auth)"].filter(Boolean).join(" · ");
-    text.append(name, meta);
-    label.append(cb, text);
-    li.append(label);
+  const missing = sel.filter((t) => !speakers.some((sp) => matches(t, sp)));
+  // The speakers in use first (ordered by what's saved, so rows don't jump
+  // while you tap), then the others A to Z, then ones we can't stream to
+  const saved = status ? status.targets : [];
+  const rank = (sp) => { const i = saved.findIndex((t) => matches(t, sp)); return i < 0 ? 1e3 : i; };
+  const sorted = speakers.slice().sort((a, b) =>
+    (rank(a) - rank(b)) || (b.supported - a.supported) || a.name.localeCompare(b.name));
+  const usableCount = speakers.filter((s) => s.supported).length;
+  $("spkCount").textContent = speakers.length ? usableCount + " found" : "";
+
+  if (!speakers.length && !missing.length) ul.append(el("li", "empty", "No AirPlay 2 speakers found"));
+
+  for (const sp of sorted) {
+    const idx = sel.findIndex((t) => matches(t, sp));
+    const on = idx >= 0;
+    const usable = sp.supported || on;
+    const li = el("li", "item pick" + (usable ? "" : " off"));
+    li.setAttribute("role", "checkbox");
+    li.setAttribute("aria-checked", on);
+    li.setAttribute("aria-disabled", !usable);
+    li.tabIndex = usable ? 0 : -1;
+
+    const check = el("span", "check");
+    check.innerHTML = '<svg aria-hidden="true"><use href="#i-check"/></svg>';
+    const text = el("div", "item-text");
+    text.append(el("div", "item-name", sp.name));
+    const meta = sp.supported
+      ? [on && sel.length > 1 && idx === 0 ? "Keeps time" : null, modelName(sp.model)]
+      : ["Needs Apple authentication"];
+    text.append(el("div", "item-meta", meta.filter(Boolean).join(" · ")));
+    li.append(check, text);
+
     if (sp.needs_pin && sp.supported) li.append(pairControls(sp));
+
+    if (usable) {
+      const toggle = (e) => {
+        if (e.target.closest(".item-actions")) return;
+        const next = currentSelection().filter((t) => !matches(t, sp));
+        if (!on) next.push(sp.name);
+        selection = next;
+        renderSpeakers();
+      };
+      li.addEventListener("click", toggle);
+      li.addEventListener("keydown", (e) => {
+        if (e.target === li && (e.key === " " || e.key === "Enter")) { e.preventDefault(); toggle(e); }
+      });
+    }
     ul.append(li);
   }
   for (const t of missing) {
-    const li = document.createElement("li");
-    li.innerHTML = '<span class="muted"></span>';
-    li.firstChild.textContent = t + " — not found on the network";
+    const li = el("li", "item missing");
+    const text = el("div", "item-text");
+    text.append(el("div", "item-name", t), el("div", "item-meta", "Not on the network right now"));
+    li.append(el("span", "check"), text);
     ul.append(li);
   }
-  const changed = JSON.stringify(sel) !== JSON.stringify(status ? status.targets : []);
-  $("save").disabled = !changed;
+  renderApplyBar();
+}
+
+function selectionChanged() {
+  return !!selection && JSON.stringify(selection) !== JSON.stringify(status ? status.targets : []);
+}
+
+function renderApplyBar() {
+  const changed = selectionChanged();
+  $("applybar").classList.toggle("show", changed);
+  document.body.classList.toggle("applying", changed);
+  if (!changed) return;
+  const n = selection.length;
+  $("applyLabel").textContent = n ? n + (n === 1 ? " speaker" : " speakers") + " picked" : "No speakers picked";
+  $("save").disabled = !n;
 }
 
 function pairControls(sp) {
-  const box = document.createElement("div");
-  box.className = "pair";
-  if (sp.paired) {
-    box.innerHTML = '<span class="muted">Paired</span>';
-    return box;
-  }
-  const start = document.createElement("button");
-  start.textContent = "Pair";
+  const box = el("div", "item-actions");
+  if (sp.paired) { box.append(el("span", "item-meta", "Paired")); return box; }
+  const start = el("button", "btn small", "Pair");
   start.addEventListener("click", async () => {
     start.disabled = true;
     try {
       await api("/api/airplay/pair/start", {speaker: sp.id});
-      box.innerHTML = "";
-      const pin = document.createElement("input");
+      box.textContent = "";
+      const pin = el("input", "pin num");
       pin.type = "text"; pin.inputMode = "numeric"; pin.maxLength = 4; pin.placeholder = "PIN";
+      pin.autocomplete = "one-time-code";
       pin.setAttribute("aria-label", "PIN shown on " + sp.name);
-      const ok = document.createElement("button");
-      ok.textContent = "OK"; ok.className = "primary";
+      const ok = el("button", "btn small primary", "OK");
       ok.addEventListener("click", async () => {
         ok.disabled = true;
         try {
           await api("/api/airplay/pair/finish", {speaker: sp.id, pin: pin.value});
           sp.paired = true; renderSpeakers();
-        } catch (e) { alert(e.message); ok.disabled = false; }
+        } catch (e) { fail(e); ok.disabled = false; }
       });
       box.append(pin, ok); pin.focus();
-    } catch (e) { alert(e.message); start.disabled = false; }
+    } catch (e) { fail(e); start.disabled = false; }
   });
   box.append(start);
   return box;
 }
 
 async function refreshStatus() {
-  try { status = await api("/api/airplay/status"); renderStatus(); if (!selection) renderSpeakers(); }
-  catch (e) { $("phase").textContent = "Server unreachable"; $("dot").className = "dot err"; }
+  try {
+    status = await api("/api/airplay/status");
+    renderStatus();
+    if (!selection) renderSpeakers();
+  } catch (e) {
+    $("phase").textContent = "Can't reach airvinyl";
+    $("dot").className = "dot err";
+    $("disc").classList.remove("spinning");
+  }
 }
 
 async function refreshSpeakers() {
   $("refresh").disabled = true;
   try { speakers = await api("/api/airplay/speakers"); renderSpeakers(); }
-  catch (e) { $("speakers").innerHTML = '<li class="error"></li>'; $("speakers").firstChild.textContent = e.message; }
+  catch (e) { $("speakers").textContent = ""; $("speakers").append(el("li", "empty err", e.message)); }
   finally { $("refresh").disabled = false; }
 }
 
 $("refresh").addEventListener("click", refreshSpeakers);
+$("cancel").addEventListener("click", () => { selection = null; renderSpeakers(); });
 $("save").addEventListener("click", async () => {
+  $("save").disabled = true;
   try {
     await api("/api/airplay/targets", {targets: currentSelection()});
-    selection = null; $("saveMsg").textContent = "Saved";
-    setTimeout(() => $("saveMsg").textContent = "", 2000);
+    selection = null;
     await refreshStatus();
-  } catch (e) { alert(e.message); }
+    renderSpeakers();
+  } catch (e) { fail(e); $("save").disabled = false; }
 });
-$("play").addEventListener("click", () => api("/api/airplay/play", {}).then(refreshStatus).catch((e) => alert(e.message)));
-$("stop").addEventListener("click", () => api("/api/airplay/stop", {}).then(refreshStatus).catch((e) => alert(e.message)));
-$("enabled").addEventListener("change", (e) => api("/api/airplay/enabled", {enabled: e.target.checked}).then(refreshStatus));
+$("transport").addEventListener("click", (e) => {
+  const b = e.currentTarget;
+  b.disabled = true; b.dataset.sending = "1";
+  api("/api/airplay/" + (b.dataset.action === "stop" ? "stop" : "play"), {})
+    .catch(fail).finally(() => { delete b.dataset.sending; b.disabled = false; refreshStatus(); });
+});
+$("enabled").addEventListener("change", (e) =>
+  api("/api/airplay/enabled", {enabled: e.target.checked}).then(refreshStatus).catch(fail));
+
 // Send the volume while dragging (at most ~6 times a second) so playing
 // speakers follow the slider, and once more when it's released.
 function sendVolume() {
   volumeTimer = null;
   volumeSentAt = Date.now();
   $("volControl").checked = true;
-  return api("/api/airplay/volume", {volume: Number($("volume").value) / 100}).catch((err) => alert(err.message));
+  return api("/api/airplay/volume", {volume: Number($("volume").value) / 100}).catch(fail);
 }
 $("volume").addEventListener("input", (e) => {
   volumeDragging = true;
-  $("volText").textContent = e.target.value + "%";
+  setVolumeUi(Number(e.target.value));
   if (!volumeTimer) volumeTimer = setTimeout(sendVolume, 150);
 });
 $("volume").addEventListener("change", async () => {
@@ -322,25 +703,22 @@ $("volume").addEventListener("change", async () => {
 $("volControl").addEventListener("change", (e) => {
   volumeSentAt = Date.now();
   const v = e.target.checked ? Number($("volume").value || 50) / 100 : null;
-  api("/api/airplay/volume", {volume: v}).then(refreshStatus);
+  api("/api/airplay/volume", {volume: v}).then(refreshStatus).catch(fail);
 });
 
-// ---- Bluetooth -----------------------------------------------------------
+// ---- Bluetooth ---------------------------------------------------------------
 let bt = null;
 let btTimer = null;
+const btLabel = (d) => d.name || d.address;
 
-function btLabel(d) { return d.name || d.address; }
-
-function btButton(text, action, d, primary) {
-  const b = document.createElement("button");
-  b.textContent = text;
-  if (primary) b.className = "primary";
+function btButton(text, action, d, cls) {
+  const b = el("button", "btn small" + (cls ? " " + cls : ""), text);
   b.disabled = !!(bt && bt.busy);
   b.addEventListener("click", async () => {
     if (action === "forget" && !confirm("Forget " + btLabel(d) + "? You'll need to pair it again.")) return;
     b.disabled = true;
     try { await api("/api/bluetooth/device", {address: d.address, action}); }
-    catch (e) { alert(e.message); }
+    catch (e) { fail(e); }
     refreshBluetooth();
   });
   return b;
@@ -349,89 +727,93 @@ function btButton(text, action, d, primary) {
 function renderBluetooth() {
   const s = bt; if (!s) return;
   const ul = $("btDevices");
-  ul.innerHTML = "";
+  ul.textContent = "";
   if (!s.available) {
-    ul.innerHTML = '<li class="error"></li>';
-    ul.firstChild.textContent = s.error || "Bluetooth isn't available";
+    ul.append(el("li", "empty err", s.error || "Bluetooth isn't available"));
     $("scan").disabled = true; $("btDiscoverable").disabled = true;
     return;
   }
   $("scan").disabled = false; $("btDiscoverable").disabled = false;
   $("btName").textContent = s.adapter.name || "airvinyl";
   $("btDiscoverable").checked = s.adapter.discoverable;
-  $("btHidden").textContent = s.hidden ? "(" + s.hidden + " hidden)" : "";
-  $("scan").textContent = s.scanning ? "Stop" : "Scan";
-  $("scanText").textContent = s.scanning ? "Scanning… " + (s.scan_secs_left ?? "") + "s" : "";
+  $("btHidden").textContent = s.hidden ? s.hidden + " hidden right now" : "Not just audio gear";
+  $("scan").querySelector("span").textContent = s.scanning ? "Stop" : "Scan";
+  $("scanText").textContent = s.scanning && s.scan_secs_left != null ? s.scan_secs_left + " s" : "";
+
   const src = s.devices.find((d) => d.capturing);
-  $("btSource").textContent = src ? "Listening to " + btLabel(src)
-    : s.capturing_from ? "Listening to " + s.capturing_from
-    : "No turntable connected";
+  $("source").textContent = src ? "Listening to " + btLabel(src) : "No turntable connected";
 
   if (!s.devices.length) {
-    ul.innerHTML = '<li class="muted">No Bluetooth audio devices yet. Press Scan.</li>';
+    ul.append(el("li", "empty", s.scanning ? "Looking for Bluetooth audio devices" : "No turntable yet. Press Scan"));
   }
   const busyAddr = s.busy && s.busy.address;
   for (const d of s.devices) {
-    const li = document.createElement("li");
-    const text = document.createElement("div");
-    text.style.flex = "1"; text.style.minWidth = "0";
-    const name = document.createElement("div"); name.className = "name"; name.textContent = btLabel(d);
-    const meta = document.createElement("div"); meta.className = "meta";
-    const kind = d.kind === "audio_source" ? "audio source" : d.kind === "audio" ? "audio" : null;
-    meta.textContent = [d.address, kind, d.rssi != null && !d.connected ? d.rssi + " dBm" : null].filter(Boolean).join(" · ");
-    const tags = document.createElement("div"); tags.className = "actions"; tags.style.marginTop = "4px";
-    const tag = (t, ok) => { const e = document.createElement("span"); e.className = "tag" + (ok ? " ok" : ""); e.textContent = t; tags.append(e); };
-    if (d.capturing) tag("receiving audio", true);
-    else if (d.connected) tag("connected", true);
-    if (d.paired) tag("paired");
-    text.append(name, meta);
-    if (tags.childNodes.length) text.append(tags);
+    const li = el("li", "item");
+    const text = el("div", "item-text");
+    text.append(el("div", "item-name", btLabel(d)));
+    const meta = el("div", "item-meta");
+    const state = d.capturing ? "Receiving audio" : d.connected ? "Connected" : d.paired ? "Paired" : null;
+    if (state) meta.append(el("span", d.connected ? "on" : "", state));
+    const rest = [
+      d.kind === "audio" ? "Audio" : null,
+      d.rssi != null && !d.connected ? d.rssi + " dBm" : null,
+      state ? null : d.address,
+    ].filter(Boolean).join(" · ");
+    if (rest) meta.append((state ? " · " : "") + rest);
+    text.append(meta);
     li.append(text);
 
-    const actions = document.createElement("div"); actions.className = "actions";
+    const actions = el("div", "item-actions");
     if (busyAddr === d.address) {
-      const w = document.createElement("span"); w.className = "muted";
-      w.textContent = { pair: "Pairing…", connect: "Connecting…", disconnect: "Disconnecting…", forget: "Forgetting…" }[s.busy.action] || "Working…";
-      actions.append(w);
+      actions.append(el("span", "item-meta",
+        { pair: "Pairing", connect: "Connecting", disconnect: "Disconnecting", forget: "Forgetting" }[s.busy.action] || "Working"));
     } else if (!d.paired) {
-      actions.append(btButton("Pair", "pair", d, true));
+      actions.append(btButton("Pair", "pair", d, "primary"));
     } else {
+      actions.append(btButton("Forget", "forget", d, "quiet"));
       actions.append(d.connected ? btButton("Disconnect", "disconnect", d) : btButton("Connect", "connect", d));
-      actions.append(btButton("Forget", "forget", d));
     }
     li.append(actions);
     ul.append(li);
   }
-  $("btBusy").hidden = !s.busy;
-  if (s.busy) {
-    const dev = s.devices.find((d) => d.address === s.busy.address);
-    $("btBusy").textContent = "Working on " + (dev ? btLabel(dev) : s.busy.address) + "…";
-  }
-  $("btMsg").hidden = !s.message || !!s.busy; $("btMsg").textContent = s.message || "";
-  $("btErr").hidden = !s.last_error || !!s.busy; $("btErr").textContent = s.last_error || "";
+  const msg = s.busy ? null : (s.last_error || s.message);
+  $("btMsg").hidden = !msg;
+  $("btMsg").textContent = msg || "";
+  $("btMsg").classList.toggle("err", !!s.last_error);
 }
 
 async function refreshBluetooth() {
   clearTimeout(btTimer);
   try { bt = await api("/api/bluetooth/status" + ($("btAll").checked ? "?all=1" : "")); renderBluetooth(); }
-  catch (e) { bt = null; $("btDevices").innerHTML = '<li class="error"></li>'; $("btDevices").firstChild.textContent = e.message; }
-  // Poll quickly while something is happening.
-  btTimer = setTimeout(refreshBluetooth, bt && (bt.scanning || bt.busy) ? 1500 : 5000);
+  catch (e) { bt = null; $("btDevices").textContent = ""; $("btDevices").append(el("li", "empty err", e.message)); }
+  // Poll quickly while something is happening
+  if (!document.hidden) btTimer = setTimeout(refreshBluetooth, bt && (bt.scanning || bt.busy) ? 1500 : 5000);
 }
 
 $("scan").addEventListener("click", async () => {
-  try { await api(bt && bt.scanning ? "/api/bluetooth/scan/stop" : "/api/bluetooth/scan", bt && bt.scanning ? {} : {seconds: 30}); }
-  catch (e) { alert(e.message); }
+  const stop = bt && bt.scanning;
+  try { await api(stop ? "/api/bluetooth/scan/stop" : "/api/bluetooth/scan", stop ? {} : {seconds: 30}); }
+  catch (e) { fail(e); }
   refreshBluetooth();
 });
 $("btDiscoverable").addEventListener("change", (e) =>
-  api("/api/bluetooth/discoverable", {on: e.target.checked}).catch((err) => alert(err.message)).then(refreshBluetooth));
+  api("/api/bluetooth/discoverable", {on: e.target.checked}).catch(fail).then(refreshBluetooth));
 $("btAll").addEventListener("change", refreshBluetooth);
 
-refreshStatus();
+// ---- Polling, paused while the page is in the background --------------------
+let statusTimer = null;
+function startPolling() {
+  clearInterval(statusTimer);
+  refreshStatus();
+  refreshBluetooth();
+  statusTimer = setInterval(refreshStatus, 1000);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { clearInterval(statusTimer); clearTimeout(btTimer); }
+  else { startPolling(); refreshSpeakers(); }
+});
+startPolling();
 refreshSpeakers();
-refreshBluetooth();
-setInterval(refreshStatus, 1000);
 </script>
 </body>
 </html>
