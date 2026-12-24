@@ -5,7 +5,8 @@
 //! needle-drop / needle-lift detection) and forwards frames to the AirPlay
 //! stream when one is running.
 
-use airplay_client::{LiveFrameSender, LivePcmFrame};
+use airplay_client::{LiveAudioDecoder, LivePcmFrame};
+use crossbeam_channel::{bounded, Receiver, Sender};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -159,9 +160,50 @@ pub fn rms_dbfs(samples: &[i16]) -> f32 {
 /// left only ~0.2 s of slack before audio was dropped.
 pub const SEND_CHUNK: Duration = Duration::from_millis(20);
 
+/// Room in the queue between capture and the AirPlay stream, in `SEND_CHUNK`s
+/// (2 s). It fills up while a Wi-Fi stall blocks the sender.
+const QUEUE_CHUNKS: usize = 100;
+
+/// How much of the newest audio to keep while the speakers get ready, in
+/// `SEND_CHUNK`s (1.2 s). Whatever is queued when the stream starts stays as
+/// delay for the whole session, and takes up room meant for stalls. The
+/// streamer needs 1 s to start.
+const PREFILL_CHUNKS: usize = 60;
+
+/// Queue feeding one AirPlay stream.
+struct LiveQueue {
+    tx: Sender<LivePcmFrame>,
+    /// Second handle on the streamer's end, for discarding the oldest audio.
+    rx: Receiver<LivePcmFrame>,
+    /// Queue length after our last push, until the streamer starts reading.
+    prefill: Option<usize>,
+}
+
+impl LiveQueue {
+    /// Queue a frame. Returns how many frames of live audio were lost.
+    fn push(&mut self, frame: LivePcmFrame) -> u64 {
+        // Only the streamer shortens the queue between two pushes.
+        if self.prefill.is_some_and(|len| self.rx.len() < len) {
+            self.prefill = None;
+        }
+        let limit = if self.prefill.is_some() { PREFILL_CHUNKS } else { QUEUE_CHUNKS };
+        let mut discarded = 0;
+        while self.rx.len() >= limit && self.rx.try_recv().is_ok() {
+            discarded += 1;
+        }
+        // Can't be full: this is the only producer and there is room now.
+        let _ = self.tx.try_send(frame);
+        if self.prefill.is_some() {
+            self.prefill = Some(self.rx.len());
+            return 0; // nothing is playing yet
+        }
+        discarded
+    }
+}
+
 /// Converts captured bytes to frames and fans them out to the AirPlay stream.
 pub struct PcmTap {
-    sender: Mutex<Option<LiveFrameSender>>,
+    queue: Mutex<Option<LiveQueue>>,
     /// Samples collected for the next frame sent to the AirPlay stream.
     pending: Mutex<Vec<i16>>,
     format: Mutex<PcmFormat>,
@@ -176,7 +218,7 @@ pub struct PcmTap {
 impl PcmTap {
     pub fn new(threshold_dbfs: f32) -> Arc<Self> {
         Arc::new(Self {
-            sender: Mutex::new(None),
+            queue: Mutex::new(None),
             pending: Mutex::new(Vec::new()),
             format: Mutex::new(PcmFormat::default()),
             carry: Mutex::new(Vec::new()),
@@ -205,17 +247,22 @@ impl PcmTap {
         *self.format.lock().unwrap()
     }
 
-    /// Start forwarding frames to an AirPlay stream.
-    pub fn attach(&self, sender: LiveFrameSender) {
+    /// Start queueing frames for a new AirPlay stream, which reads them from
+    /// the returned decoder.
+    pub fn attach(&self) -> LiveAudioDecoder {
+        let format = self.format();
+        let (tx, rx) = bounded(QUEUE_CHUNKS);
+        let decoder = LiveAudioDecoder::new(rx.clone(), format.sample_rate, format.channels);
         self.pending.lock().unwrap().clear();
-        *self.sender.lock().unwrap() = Some(sender);
+        *self.queue.lock().unwrap() = Some(LiveQueue { tx, rx, prefill: Some(0) });
         info!("🔗 Capture attached to AirPlay stream");
+        decoder
     }
 
     /// Stop forwarding frames.
     pub fn detach(&self) {
         self.pending.lock().unwrap().clear();
-        if self.sender.lock().unwrap().take().is_some() {
+        if self.queue.lock().unwrap().take().is_some() {
             info!("🔌 Capture detached from AirPlay stream");
         }
     }
@@ -247,8 +294,8 @@ impl PcmTap {
 
         self.meter.record(&samples);
 
-        let guard = self.sender.lock().unwrap();
-        if let Some(sender) = guard.as_ref() {
+        let mut guard = self.queue.lock().unwrap();
+        if let Some(queue) = guard.as_mut() {
             let chunk = format.sample_rate as usize * SEND_CHUNK.as_millis() as usize / 1000
                 * format.channels as usize;
             let samples = {
@@ -264,11 +311,10 @@ impl PcmTap {
                 channels: format.channels,
                 sample_rate: format.sample_rate,
             };
-            if !sender.try_send(frame) {
-                let n = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
-                if n % 100 == 1 {
-                    debug!("AirPlay live channel full, dropped {} frames so far", n);
-                }
+            let lost = queue.push(frame);
+            if lost > 0 {
+                let total = self.dropped.fetch_add(lost, Ordering::Relaxed) + lost;
+                debug!("AirPlay queue full, dropped {} frames so far", total);
             }
         }
     }
@@ -315,19 +361,67 @@ mod tests {
         assert!(tap.meter.is_active());
     }
 
+    /// Push `n` chunks of `SEND_CHUNK`, each filled with its own number.
+    fn push_chunks(tap: &PcmTap, numbers: std::ops::Range<i16>) {
+        let format = tap.format();
+        let samples = format.sample_rate as usize / 50 * format.channels as usize;
+        for n in numbers {
+            tap.push(&n.to_le_bytes().repeat(samples));
+        }
+    }
+
+    fn next_chunk(decoder: &mut LiveAudioDecoder) -> Option<i16> {
+        decoder.decode_frame().unwrap().map(|f| f.samples[0])
+    }
+
     #[test]
     fn small_reads_are_batched_into_chunks() {
         let tap = PcmTap::new(-50.0);
-        let (sender, decoder) = airplay_client::LiveAudioDecoder::create_pair(44_100, 2, 4);
-        tap.attach(sender);
-        // 3 ms reads (132 stereo frames), like BlueALSA's.
-        let read = vec![0u8; 132 * 4];
-        for _ in 0..20 {
+        let _decoder = tap.attach();
+        let format = tap.format();
+        // 60 ms of audio in 3 ms reads, like BlueALSA's.
+        let read = vec![0u8; format.sample_rate as usize * 3 / 1000 * format.frame_bytes()];
+        for _ in 0..21 {
             tap.push(&read);
         }
-        // 60 ms of audio in 20 ms chunks fills 3 slots, not 20.
+        assert_eq!(tap.queue.lock().unwrap().as_ref().unwrap().rx.len(), 3);
+    }
+
+    #[test]
+    fn keeps_only_the_newest_audio_until_the_stream_starts() {
+        let tap = PcmTap::new(-50.0);
+        let mut decoder = tap.attach();
+        // Speakers take 5 s to get ready.
+        push_chunks(&tap, 0..250);
+        assert_eq!(tap.frames_dropped(), 0, "nothing was playing yet");
+        assert_eq!(next_chunk(&mut decoder), Some(250 - PREFILL_CHUNKS as i16));
+    }
+
+    #[test]
+    fn stalls_use_the_whole_queue_and_then_lose_the_oldest() {
+        let tap = PcmTap::new(-50.0);
+        let mut decoder = tap.attach();
+        push_chunks(&tap, 0..60);
+        for n in 0..50 {
+            assert_eq!(next_chunk(&mut decoder), Some(n));
+        }
+        // 10 left, so 90 more fit without losing anything.
+        push_chunks(&tap, 60..150);
         assert_eq!(tap.frames_dropped(), 0);
-        drop(decoder);
+        push_chunks(&tap, 150..153);
+        assert_eq!(tap.frames_dropped(), 3);
+        assert_eq!(next_chunk(&mut decoder), Some(53));
+    }
+
+    #[test]
+    fn detaching_ends_the_stream() {
+        let tap = PcmTap::new(-50.0);
+        let mut decoder = tap.attach();
+        push_chunks(&tap, 0..1);
+        tap.detach();
+        assert_eq!(next_chunk(&mut decoder), Some(0));
+        assert_eq!(next_chunk(&mut decoder), None);
+        assert!(decoder.is_eof());
     }
 
     #[test]

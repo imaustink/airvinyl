@@ -31,10 +31,11 @@ use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, Mutex, RwLock};
 use tracing::{debug, error, info, warn};
 
-/// How many live PCM frames (~23 ms each) to buffer between capture and sender.
-/// Queue between capture and the AirPlay streamer, in `pcm::SEND_CHUNK`
-/// (20 ms) frames: ~2 s of slack for Wi-Fi and scheduling hiccups.
-const LIVE_CHANNEL_FRAMES: usize = 100;
+/// How long speakers hold audio before playing it. This is all the time there
+/// is to resend a lost packet, and on a Pi Zero 2 W, whose Wi-Fi and Bluetooth
+/// share a radio, a round trip can take over 500 ms with several speakers.
+/// Must stay below the 2 s maximum latency we ask speakers for.
+const DEFAULT_RENDER_DELAY_MS: u32 = 1500;
 /// How often to log stream health while playing.
 const HEALTH_LOG_EVERY: Duration = Duration::from_secs(30);
 const FEEDBACK_EVERY: Duration = Duration::from_secs(2);
@@ -80,7 +81,7 @@ impl Config {
             .unwrap_or_default();
         Self {
             default_targets,
-            render_delay_ms: env_or("AIRPLAY_RENDER_DELAY_MS", 500),
+            render_delay_ms: env_or("AIRPLAY_RENDER_DELAY_MS", DEFAULT_RENDER_DELAY_MS),
             idle_timeout: Duration::from_secs(env_or("AIRPLAY_IDLE_TIMEOUT_SECS", 90)),
             rearm_gap: Duration::from_secs(env_or("AIRPLAY_REARM_SECS", 10)),
             silence_dbfs: env_or("AIRPLAY_SILENCE_DBFS", -55.0),
@@ -775,11 +776,8 @@ impl Supervisor {
         .map_err(|_| format!("Timed out setting up the speakers ({}s)", budget.as_secs()))?;
         let mut session = session?;
 
-        let format = self.tap.format();
-        let (sender, decoder) =
-            LiveAudioDecoder::create_pair(format.sample_rate, format.channels, LIVE_CHANNEL_FRAMES);
         // Attach before starting: the streamer waits for its buffer to fill.
-        self.tap.attach(sender);
+        let decoder = self.tap.attach();
         // From here on the library runs sender threads, so a failure must
         // close the session to stop them.
         let started = match tokio::time::timeout(START_TIMEOUT, session.start_stream(decoder)).await {
@@ -804,13 +802,10 @@ impl Supervisor {
 
     /// Restart the stream on the open session after a pause.
     async fn resume(&mut self) {
-        let format = self.tap.format();
         let Some(session) = self.session.as_mut() else {
             return self.start().await;
         };
-        let (sender, decoder) =
-            LiveAudioDecoder::create_pair(format.sample_rate, format.channels, LIVE_CHANNEL_FRAMES);
-        self.tap.attach(sender);
+        let decoder = self.tap.attach();
         match session.start_stream(decoder).await {
             Ok(()) => {
                 session.set_metadata(&self.config.title, &self.config.artist).await;

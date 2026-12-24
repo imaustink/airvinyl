@@ -112,7 +112,7 @@ Open **http://airvinyl.local/**. Put your turntable, phone or other player in pa
 
 **Compatibility:** HomePod / HomePod mini and most AirPlay 2 speakers that accept HomeKit transient pairing work. That includes speakers that advertise Apple's MFi authentication, as long as they also offer transient pairing: a Sonos Move has been tested on its own, but not yet in a group with HomePods. Speakers with no pairing method we can use are shown as "Not supported" and can't be ticked. The AirPlay receiver built into macOS currently rejects this sender's pairing. The control page shows a stereo-paired HomePod set as one speaker and always picks both halves. See [airplay2-rs](https://github.com/lmcgartland/airplay2-rs) for the current device list.
 
-**Latency:** Expect about 1–2 seconds from your device to the speaker. That's normal for AirPlay.
+**Latency:** Expect about 3 seconds from your device to the speaker. Most of that is buffering, so short Wi-Fi stalls don't become gaps in the music.
 
 ---
 
@@ -140,7 +140,7 @@ curl -s http://localhost/api/airplay/status    # playback state, input level, la
 iw dev wlan0 get power_save                    # should be "off"
 cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor   # should be "performance"
 ```
-Move the Pi closer to the router, or use Ethernet if it has it. On the Zero 2 W, Wi-Fi and Bluetooth share one radio.
+Move the Pi closer to the router, or use Ethernet if it has it. On the Zero 2 W, Wi-Fi and Bluetooth share one radio, and every speaker gets its own copy of the music, so using fewer speakers also helps. While music plays, the log reports every 30 seconds how many packets had to be resent.
 
 **Logs and restarting**
 ```bash
@@ -208,7 +208,7 @@ Put these in `/etc/default/airvinyl`, one per line. Updates leave that file alon
 | `AIRPLAY_SILENCE_DBFS` | `-55` | Input level that counts as "music playing" |
 | `AIRPLAY_IDLE_TIMEOUT_SECS` | `90` | Quiet time before the speakers are released |
 | `AIRPLAY_REARM_SECS` | `10` | After stepping aside, a quiet gap this long re-arms automatic start |
-| `AIRPLAY_RENDER_DELAY_MS` | `500` | Extra buffering at the speaker for Wi-Fi hiccups |
+| `AIRPLAY_RENDER_DELAY_MS` | `1500` | How long speakers hold audio before playing it, in ms. Longer survives worse Wi-Fi; keep it below 2000. |
 | `AIRPLAY_TITLE` / `AIRPLAY_ARTIST` | `AirVinyl` / `Bluetooth audio` | Now Playing text (single speaker) |
 | `AIRPLAY_DISABLED` | | `1` to turn off AirPlay output |
 | `AIRVINYL_SETTINGS` | `airvinyl-settings.json` | Where web-page choices are saved |
@@ -375,7 +375,7 @@ AirPlay 2 speakers
 ### Performance Characteristics
 - **Memory Usage:** ~5-10MB (vs ~50MB Python)
 - **CPU Usage:** ~5-10% on Pi 4 (vs ~15-25% Python)
-- **Latency:** About 1–2 seconds from your device to the speaker, normal for AirPlay
+- **Latency:** About 3 seconds from your device to the speaker, mostly buffering
 
 ### System Requirements
 - **Hardware:** Raspberry Pi 4 (2GB+), Pi 3B+, Pi 5, or Pi Zero 2 W
@@ -471,7 +471,7 @@ A: PipeWire doesn't register A2DP profiles with BlueZ's SDP server. Devices quer
 A: Yes! Pair each one from the web page. The server plays whichever paired source is connected, or prefers one set via `BLUETOOTH_MAC`. However, only one device can stream at a time (Bluetooth limitation).
 
 **Q: What's the latency?**  
-A: About 1–2 seconds from your device to the speaker. That's normal for AirPlay.
+A: About 3 seconds from your device to the speaker, mostly buffering to ride out Wi-Fi stalls. `AIRPLAY_RENDER_DELAY_MS` changes it.
 
 **Q: Do I need a turntable?**  
 A: No. Anything that can play to a Bluetooth speaker should work, since the Pi looks like one: phones, computers, tablets, music players. Most of our testing has been with an Audio Technica AT-TT turntable, so please open an issue if another device gives you trouble.
