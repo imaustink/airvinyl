@@ -4,36 +4,30 @@
 
 # airvinyl: Bluetooth Turntable → AirPlay 2
 
-Turn a Raspberry Pi into a Bluetooth audio receiver that plays straight to your **AirPlay 2 speakers** (HomePod, HomePod mini, AirPlay 2 TVs and speakers), in sync across rooms. Drop the needle and the music starts on your speakers. Lift it and they're released. You don't need a phone, VLC, or anything else in the middle.
-
-The original HTTP WAV stream is still there for VLC, browsers and anything else that plays a URL.
+Turn a Raspberry Pi into a Bluetooth audio receiver that plays straight to your **AirPlay 2 speakers** (HomePod, HomePod mini, AirPlay 2 TVs and speakers), in sync across rooms. Drop the needle and the music starts on your speakers. Lift it and they're released. You don't need a phone or anything else in the middle.
 
 Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 
 **Tested on:** Raspberry Pi 4 (4GB) with Raspberry Pi OS Lite (Debian 13 "Trixie")  
 **Also works on:** Raspberry Pi 3/5, Pi Zero 2 W
 
-**Architecture:** Bluetooth A2DP → BlueALSA → airvinyl → AirPlay 2 speakers (+ HTTP stream)
+**Architecture:** Bluetooth A2DP → BlueALSA → airvinyl → AirPlay 2 speakers
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 ## ✨ Features
 
-- 🛜 **Direct AirPlay 2 output** - Streams to HomePods and other AirPlay 2 speakers using [airplay2-rs](https://github.com/lmcgartland/airplay2-rs). No VLC or Apple device in between.
+- 🛜 **Direct AirPlay 2 output** - Streams to HomePods and other AirPlay 2 speakers using [airplay2-rs](https://github.com/lmcgartland/airplay2-rs). No phone or Mac in between.
 - 🏠 **Multi-room sync** - Pick several speakers and they play in sync (PTP timing). A HomePod stereo pair shows up as one speaker.
 - 🎶 **Needle-drop auto-start** - Starts streaming when music starts, releases the speakers after the record goes quiet
 - ⏯️ **Speaker controls** - Pausing from the HomePod / Control Center pauses the stream; play resumes it
 - 🎛️ **Web control page** - Pair your turntable, pick speakers, set volume, pair an Apple TV, and watch the input level at `http://airvinyl.local/`
 - 🔵 **Bluetooth pairing from the browser** - Scan, pair, connect and forget turntables without SSH. Audio follows whichever paired turntable is connected.
 - 🎧 **Universal Bluetooth Receiver** - Pi becomes a Bluetooth audio sink that ANY A2DP device can connect to
-- 🌐 **Network Streaming** - HTTP WAV streams work with VLC, browsers, Foobar2000, and any audio player
-- 🚀 **Rust Performance** - Zero-copy streaming, async I/O, 10-50ms latency (10-50x better than Python)
+- 🚀 **Rust Performance** - Async I/O and a real-time audio thread, light enough for a Pi Zero 2 W
 - 💪 **Memory Efficient** - ~5-10MB RAM usage (vs ~50MB in Python)
-- 🔍 **Auto-Discovery** - mDNS/Avahi makes stream appear in VLC "Local Network" like Sonos
-- 📦 **Smart Buffering** - 5MB ring buffer with 60% prebuffer (~17 seconds) prevents stuttering
-- 🔄 **Multiple Clients** - Stream to multiple devices simultaneously with no performance degradation
 - ✅ **Production Ready** - Systemd service, automatic reconnection, comprehensive error handling
-- 📊 **Monitoring** - JSON status API for real-time buffer stats and performance metrics
+- 📊 **Monitoring** - JSON status API with playback state, input level and stream health
 - ⚡ **Optimized for Pi** - CPU governor, network buffers, and USB power management tuned for audio
 
 ## 🎯 What This Does
@@ -44,10 +38,8 @@ Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 1. Appears as "airvinyl" (or your chosen name) when you scan for Bluetooth devices
 2. Accepts audio from your turntable/device via Bluetooth A2DP
 3. Sends it straight to the AirPlay 2 speakers you picked, starting when the needle drops
-4. Also serves it as an HTTP WAV stream for any media player (iPad, Mac, PC, etc.)
-5. Shows up automatically in VLC's "Local Network" - no manual URLs needed
 
-**Real-world example:** Connect your AT-TT turntable to the Pi via Bluetooth, then play the vinyl on your iPad with VLC, your Mac with Safari, and your living room PC simultaneously - all from one turntable.
+**Real-world example:** Connect your AT-TT turntable to the Pi via Bluetooth, pick the living room and kitchen HomePods, and drop the needle. Both rooms play in sync.
 
 ## 📋 Requirements
 
@@ -93,7 +85,6 @@ sudo systemctl enable --now turntable-server
 #    Turntable: put it in pairing mode, press Scan, then Pair
 #    Speakers:  tick your AirPlay speakers and save
 #    Drop the needle — the speakers start playing.
-# (HTTP stream still available: VLC → Local Network, or http://airvinyl.local/stream)
 ```
 
 Detailed step-by-step guide below ↓
@@ -223,7 +214,7 @@ bluealsa-cli status
 **Why disable bluealsa-aplay?**
 - The service automatically plays audio through ALSA speakers
 - This blocks our server from accessing the audio stream
-- We disable it so our HTTP server can capture the audio instead
+- We disable it so airvinyl can capture the audio instead
 
 ---
 
@@ -364,7 +355,7 @@ sudo systemctl status bt-agent
 
 ### Step 7: Pair Your Bluetooth Device
 
-> **Easier way:** once the server is running (Step 10), open `http://airvinyl.local/`, put the turntable in pairing mode and use **Scan** → **Pair** in the Turntable card. It pairs, trusts and connects the device for you, and lets you connect, disconnect or forget it later. The manual steps below still work and are useful for troubleshooting.
+> **Easier way:** once the server is running (Step 9), open `http://airvinyl.local/`, put the turntable in pairing mode and use **Scan** → **Pair** in the Turntable card. It pairs, trusts and connects the device for you, and lets you connect, disconnect or forget it later. The manual steps below still work and are useful for troubleshooting.
 
 **Important:** The device connects **TO** the Pi (not the other way around). The Pi is now a Bluetooth audio receiver.
 
@@ -436,59 +427,7 @@ bluetoothctl show | grep -E "(Discoverable|Pairable|Class)"
 
 ---
 
-### Step 8: Enable mDNS Service Discovery
-
-This makes your stream automatically appear in VLC and other media players, just like Sonos and other commercial streaming devices.
-
-```bash
-# Copy Avahi service file
-sudo cp config/avahi-turntable.service /etc/avahi/services/turntable-stream.service
-
-# Or create it manually:
-sudo tee /etc/avahi/services/turntable-stream.service > /dev/null << 'EOF'
-<?xml version="1.0" standalone='no'?>
-<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
-<service-group>
-  <name>Turntable Audio Stream (%h)</name>
-  
-  <service>
-    <type>_http._tcp</type>
-    <port>80</port>
-    <txt-record>path=/stream</txt-record>
-    <txt-record>description=AT-TT Turntable Bluetooth Audio Stream</txt-record>
-  </service>
-  
-  <service>
-    <type>_icecast._tcp</type>
-    <port>80</port>
-    <txt-record>path=/stream</txt-record>
-  </service>
-</service-group>
-EOF
-
-# Restart Avahi daemon
-sudo systemctl restart avahi-daemon
-
-# Verify advertisement (optional)
-avahi-browse -a -t | grep -i turntable
-# Should show service advertising on wlan0/eth0
-```
-
-**What this does:**
-- Advertises the stream via mDNS/Bonjour
-- Appears in VLC's "Local Network" or "Universal Plug'n'Play" section
-- Shows as "Turntable Audio Stream (airvinyl)"
-- Works with any mDNS-aware media player
-
-**To test in VLC:**
-1. Open VLC → View → Playlist (Cmd/Ctrl+L)
-2. Look in "Local Network" or "Internet" section
-3. Find "Turntable Audio Stream (airvinyl)"
-4. Double-click to play
-
----
-
-### Step 9: Build the Server
+### Step 8: Build the Server
 
 You have three options for building the Rust server:
 
@@ -550,7 +489,7 @@ Download from GitHub Releases page (coming soon).
 
 ---
 
-### Step 10: Install Systemd Service
+### Step 9: Install Systemd Service
 
 ```bash
 # Create systemd service
@@ -603,7 +542,7 @@ sudo systemctl status turntable-server
 
 ---
 
-### Step 10b: Pick Your AirPlay Speakers
+### Step 9b: Pick Your AirPlay Speakers
 
 1. Open **http://airvinyl.local/** on any phone or computer on your network.
 2. Wait for the speaker list to load (a few seconds), tick one or more speakers, and press **Use selected speakers**.
@@ -629,7 +568,7 @@ sudo systemctl status turntable-server
 
 ---
 
-### Step 11: Apply Performance Optimizations
+### Step 10: Apply Performance Optimizations
 
 > **Shortcut:** `config/airvinyl-tuning.service` applies the settings the AirPlay sender needs (CPU governor, Wi-Fi power saving off, low swappiness) at every boot:
 > ```bash
@@ -702,7 +641,7 @@ cat /proc/sys/net/core/rmem_max
 
 ---
 
-### Step 12: Verify Everything Works
+### Step 11: Verify Everything Works
 
 ```bash
 # 1. Check service is running
@@ -712,7 +651,7 @@ sudo systemctl status turntable-server
 sudo journalctl -u turntable-server -f
 
 # 3. Check status API
-curl http://localhost/status
+curl http://localhost/api/airplay/status
 
 # 4. Verify Bluetooth device is connected and trusted
 bluetoothctl info <YOUR_DEVICE_MAC> | grep -E "(Connected|Trusted)"
@@ -721,15 +660,11 @@ bluetoothctl info <YOUR_DEVICE_MAC> | grep -E "(Connected|Trusted)"
 # 5. Check BlueALSA has audio stream (play music first!)
 bluealsa-cli list-pcms
 # Should show your device's PCM when audio is playing
-
-# 6. Test mDNS discovery
-avahi-browse -a -t | grep -i turntable
-# Should show "Turntable Audio Stream (airvinyl)"
 ```
 
 ---
 
-### Step 13: Verify Complete Setup
+### Step 12: Verify Complete Setup
 
 **✅ Success Indicators Checklist**
 
@@ -768,11 +703,7 @@ sudo systemctl status turntable-server
 bluealsa-cli list-pcms
 # Should show PCM device for your turntable when audio is playing
 
-# 8. mDNS service is advertising
-avahi-browse -a -t | grep -i turntable
-# Should show service on network interface
-
-# 9. Performance optimizations applied
+# 8. Performance optimizations applied
 cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor | sort -u
 # Should show: performance
 
@@ -784,67 +715,9 @@ cat /proc/sys/net/core/rmem_max
 
 ---
 
-### Step 14: Test Streaming
-# MUST show: Class: 0x00200414 (not 0x00000414)
+### Step 13: Play a Record
 
-# 3. bt-agent is running
-sudo systemctl status bt-agent
-# Should show: "Agent registered"
-
-# 4. Device is connected AND trusted
-bluetooth ctrl info <YOUR_DEVICE_MAC> | grep -E "(Connected|Trusted)"
-# Both should show: yes
-
-# 5. Turntable LED is solid (not flashing) when connected
-
-# 6. Server is running
-sudo systemctl status turntable-server
-# Should show: active (running)
-
-# 7. When playing music, audio stream appears
-bluealsa-cli list-pcms
-# Should show PCM device for your turntable when audio is playing
-
-# 8. mDNS service is advertising
-avahi-browse -a -t | grep -i turntable
-# Should show service on network interface
-
-# 9. Performance optimizations applied
-cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor | sort -u
-# Should show: performance
-
-cat /proc/sys/net/core/rmem_max
-# Should show: 16777216
-```
-
-**If all checks pass, you're ready to stream! If any fail, see troubleshooting section.**
-
----
-
-### Step 14: Test Streaming
-
-#### From VLC (Recommended)
-1. Open VLC → View → Playlist (Cmd/Ctrl+L)
-2. Look in "Local Network" section
-3. Find "Turntable Audio Stream (airvinyl)"
-4. Double-click to play
-
-#### Manual URL
-```
-http://airvinyl.local/stream
-```
-
-#### From Command Line
-```bash
-# Play with ffplay
-ffplay http://airvinyl.local/stream
-
-# Play with VLC
-vlc http://airvinyl.local/stream
-
-# Record to file
-curl http://airvinyl.local/stream > recording.wav
-```
+Open `http://airvinyl.local/`, check that your turntable says "Connected" and that at least one speaker is ticked, then drop the needle. The page changes to "Playing" and the speakers start within a couple of seconds.
 
 ---
 
@@ -960,8 +833,8 @@ sudo systemctl restart turntable-server
 
 **Audio cuts out or stutters:**
 ```bash
-# 1. Check buffer status
-curl http://localhost/status
+# 1. Check playback state and stream health
+curl http://localhost/api/airplay/status
 
 # 2. Verify CPU is in performance mode
 cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
@@ -1022,99 +895,10 @@ sudo journalctl -u turntable-server -n 50
 
 ---
 
-## 📱 Supported Media Players
-
-This streams standard HTTP WAV audio - compatible with virtually any media player!
-
-### iOS/iPadOS
-- **VLC** - Open Network Stream → `http://airvinyl.local/stream`
-- **Foobar2000** - Network → Add Location  
-- **nPlayer** - Network streaming support
-- **Any browser** - Just paste the URL
-
-### macOS
-- **VLC** - Media → Open Network Stream
-- **IINA** - File → Open URL
-- **Safari/Chrome** - Direct URL in browser
-- **QuickTime** - File → Open Location
-- **iTunes/Music** - Add to library from URL
-
-### Linux
-- **VLC** - Media → Open Network Stream
-- **mpv** - `mpv http://airvinyl.local/stream`
-- **ffplay** - `ffplay http://airvinyl.local/stream`
-- **Rhythmbox** - Add Internet Radio
-
-### Windows
-- **VLC** - Media → Open Network Stream
-- **Windows Media Player** - File → Open URL
-- **Foobar2000** - File → Open Location
-- **Any browser** - Direct URL
-
-### Command Line
-```bash
-# Play with ffplay (simple)
-ffplay -nodisp -autoexit http://airvinyl.local/stream
-
-# Play with mpv
-mpv --no-video http://airvinyl.local/stream
-
-# Record to file
-curl http://airvinyl.local/stream > recording.wav
-
-# Stream to another device
-curl http://airvinyl.local/stream | aplay
-```
-
----
-
 ## 📊 API Reference
-
-### `GET /stream` or `GET /stream.wav`
-Streams audio in WAV format over HTTP.
-
-**Audio Format:**
-- Container: RIFF WAV with 44-byte header
-- Sample Rate: 44.1 kHz (CD quality)
-- Bit Depth: 16-bit signed PCM
-- Channels: Stereo (2)
-- Byte Rate: ~176 KB/s
-- Transfer: HTTP chunked encoding (streaming)
-
-**Example:**
-```bash
-curl http://airvinyl.local/stream > recording.wav
-```
-
-### `GET /status`
-Returns JSON with real-time buffer statistics and performance metrics.
-
-**Response:**
-```json
-{
-  "buffer_fill_percentage": 45.2,
-  "buffer_size_mb": 2.26,
-  "max_buffer_mb": 5.0,
-  "chunks_in_buffer": 584,
-  "total_bytes_written": 125829120,
-  "total_bytes_read": 115347456,
-  "total_chunks_written": 30720,
-  "total_chunks_read": 28160,
-  "prebuffered": true,
-  "server": "running"
-}
-```
-
-**Example:**
-```bash
-curl http://airvinyl.local/status | jq
-```
 
 ### `GET /`
 Control page: AirPlay speakers, volume, status, input level meter.
-
-### `GET /info`
-HTML info page with HTTP stream buffer details.
 
 ### AirPlay API
 
@@ -1175,7 +959,7 @@ sudo nano /etc/systemd/system/turntable-server.service
 | `AIRPLAY_REARM_SECS` | `10` | After stepping aside, a quiet gap this long re-arms needle-drop auto-start |
 | `AIRPLAY_RENDER_DELAY_MS` | `500` | Extra buffering at the speaker for Wi-Fi hiccups |
 | `AIRPLAY_TITLE` / `AIRPLAY_ARTIST` | `Vinyl` / `airvinyl` | Now Playing text (single speaker) |
-| `AIRPLAY_DISABLED` | | `1` to turn off AirPlay entirely (HTTP stream only) |
+| `AIRPLAY_DISABLED` | | `1` to turn off AirPlay output |
 | `AIRVINYL_SETTINGS` | `airvinyl-settings.json` | Where web-page choices are saved |
 | `BLUEALSA_CLI` | auto | `bluealsa-cli` or `bluealsactl` |
 
@@ -1200,8 +984,6 @@ sudo systemctl restart turntable-server
 Edit [src/pipewire-turntable-server.rs](src/pipewire-turntable-server.rs) and rebuild:
 
 ```rust
-const BUFFER_SIZE_MB: usize = 5;          // Buffer size (default: 5MB)
-const PREBUFFER_PERCENT: f32 = 0.60;      // Prebuffer threshold (60%)
 const CHUNK_SIZE: usize = 4096;           // Audio chunk size
 const SERVER_PORT: u16 = 80;              // HTTP port (requires CAP_NET_BIND_SERVICE)
 ```
@@ -1239,36 +1021,17 @@ ssh pi@airvinyl.local "sudo systemctl restart turntable-server"
 ┌───────────────────────▼─────────────────────────────────────┐
 │  PcmTap: S16/S24/S32 → i16 frames, level meter              │
 │  (needle-drop / needle-lift detection)                      │
-└───────────┬───────────────────────────────────┬─────────────┘
-            │ LivePcmFrame (crossbeam channel)  │ raw bytes
-┌───────────▼─────────────────────┐             │
-│  AirPlay supervisor (airplay2-rs)│             │
-│  • Discovery (mDNS)              │             │
-│  • HomeKit transient pairing     │             │
-│  • ALAC encode, RTP, NTP / PTP   │             │
-│  • Group sync, retry, keepalive  │             │
-└───────────┬─────────────────────┘             │
-            ▼                                   │
-   HomePods / AirPlay 2 speakers                │
-                                                │
-┌───────────────────────────────────────────────▼─────────────┐
-│  Rust HTTP Server (Tokio + Axum)                            │
-│  • 5MB Ring Buffer (VecDeque<Bytes>)                        │
-│  • 60% Prebuffer (prevents initial stuttering)              │
-│  • Semaphore-based flow control                             │
-│  • Zero-copy streaming with Arc<RwLock<>>                   │
-└───────────────────────┬─────────────────────────────────────┘
-                        │ HTTP/1.1 Chunked Transfer
-┌───────────────────────▼─────────────────────────────────────┐
-│  Network (WiFi / Ethernet)                                  │
-│  • mDNS/Avahi: Auto-discovery (_http._tcp, _icecast._tcp)  │
-│  • Port: 80 (standard HTTP)                                 │
-└───────────────────────┬─────────────────────────────────────┘
-                        │ WAV Stream (44-byte header + PCM)
-┌───────────────────────▼─────────────────────────────────────┐
-│  Media Players (VLC, browsers, etc.)                        │
-│  Multiple simultaneous clients supported                    │
-└─────────────────────────────────────────────────────────────┘
+└───────────┬─────────────────────────────────────────────────┘
+            │ LivePcmFrame (crossbeam channel)
+┌───────────▼──────────────────────┐
+│  AirPlay supervisor (airplay2-rs)│
+│  • Discovery (mDNS)              │
+│  • HomeKit transient pairing     │
+│  • ALAC encode, RTP, NTP / PTP   │
+│  • Group sync, retry, keepalive  │
+└───────────┬──────────────────────┘
+            ▼
+   HomePods / AirPlay 2 speakers
 ```
 
 ### Implementation Stack
@@ -1278,25 +1041,7 @@ ssh pi@airvinyl.local "sudo systemctl restart turntable-server"
 - **HTTP Framework:** Axum 0.7
 - **Audio Capture:** BlueALSA via `bluealsa-cli` subprocess
 - **Bluetooth:** BlueZ 5.66+ with BlueALSA
-- **Service Discovery:** Avahi (mDNS/Bonjour)
-- **Container:** WAV (RIFF format, 44-byte header)
-- **Streaming:** HTTP/1.1 chunked transfer encoding
-
-### Buffer System
-
-**Why 60% Prebuffer?**
-- Initial experiments with 10-40% caused audible artifacts in first 10-15 seconds
-- 70-85% prebuffer with hysteresis checking caused thrashing
-- **60% with simple semaphore re-arming** provided smooth startup ("OMG that was the best yet")
-- ~17 seconds of audio buffered before streaming begins
-- Semaphore resets when buffer <60%, re-signals when ≥60%
-
-**Buffer Implementation:**
-- Type: Ring buffer (`VecDeque<Bytes>`)
-- Size: 5MB (configurable via `BUFFER_SIZE_MB`)
-- Thread-safe: `Arc<RwLock<>>` for concurrent access
-- Overflow handling: Drops oldest chunks when full
-- Zero-copy: Uses `Bytes` type for efficient memory handling
+- **Audio Output:** AirPlay 2 via airplay2-rs (ALAC over RTP)
 
 ### Performance Metrics
 
@@ -1304,12 +1049,8 @@ ssh pi@airvinyl.local "sudo systemctl restart turntable-server"
 |--------|----------------|-------------|
 | CPU Usage | 5-10% | 15-20% |
 | Memory | ~5-10MB | ~5-10MB |
-| Latency | 10-30ms | 30-50ms |
-| Network | ~176 KB/s per client | ~176 KB/s per client |
-| Clients | 10+ simultaneous | 5+ simultaneous |
 
 **Comparison to Python implementation:**
-- **10-50x lower latency** (10-50ms vs 100-500ms)
 - **5x lower memory** (~5-10MB vs ~50MB)
 - **2x lower CPU** (~5-10% vs ~15-25%)
 - **Better stability** (no GIL contention, proper async)
@@ -1429,8 +1170,8 @@ sudo systemctl restart turntable-server
 
 ### If audio cuts out:
 ```bash
-# Check buffer status
-curl http://localhost/status
+# Check playback state and stream health
+curl http://localhost/api/airplay/status
 
 # View real-time logs
 sudo journalctl -u turntable-server -f
@@ -1519,90 +1260,9 @@ cat /sys/bus/usb/devices/*/power/control | sort -u
 - **Service Priority:** `Nice=-10` gives audio streaming higher scheduler priority
 
 ### Performance Impact
-- **Latency:** 10-50ms typical (real-time)
 - **CPU Usage:** ~5-10% on Pi 4, ~15-20% on Pi Zero 2 W
-- **Memory:** ~5-10MB for server + 5MB audio buffer
+- **Memory:** ~10MB
 - **Power:** Slightly higher (~0.5W more) due to performance mode, but ensures glitch-free audio
-
----
-
-## 📱 Recommended Client Apps
-
-**Any app that can play HTTP audio streams will work.** Since this streams standard WAV over HTTP, compatibility is universal.
-
-### iOS/iPadOS
-- **VLC for iOS** (Free) - Open Network Stream → `http://<PI_IP>/stream`
-- **Foobar2000** (Free) - Network → Add Location
-- **nPlayer** ($4.99) - Great for continuous streaming
-
-### macOS
-- **VLC** - Media → Open Network Stream
-- **IINA** - File → Open URL
-- **Safari/Chrome** - Direct URL in browser
-- **QuickTime** - File → Open Location
-
-### Linux/Windows
-- **VLC** - Media → Open Network Stream
-- **mpv** - `mpv http://<PI_IP>/stream`
-- **ffplay** - `ffplay http://<PI_IP>/stream`
-- **Windows Media Player** - Open URL
-
-### Command Line
-```bash
-# Play with ffplay
-ffplay -nodisp -autoexit http://<PI_IP>/stream
-
-# Record to file
-curl http://<PI_IP>/stream > recording.wav
-
-# Stream to another device
-curl http://<PI_IP>/stream | aplay
-```
-
----
-
-## 📊 API Endpoints
-
-### GET `/stream`
-Streams audio as WAV format over HTTP.
-
-**Format:** RIFF WAV container with PCM audio data
-- **Header:** 44 bytes (RIFF, WAVE, fmt, data chunks)
-- **Sample Rate:** 44.1kHz
-- **Bit Depth:** 16-bit signed PCM
-- **Channels:** Stereo (2)
-- **Byte Rate:** ~176 KB/s
-- **Transfer Encoding:** Chunked (streaming, no Content-Length)
-
-**Usage:**
-```bash
-# VLC
-vlc http://<PI_IP>/stream
-
-# curl (save to file)
-curl http://<PI_IP>/stream > audio.wav
-
-# ffplay
-ffplay http://<PI_IP>/stream
-```
-
-### GET `/status`
-Returns JSON with buffer statistics:
-```json
-{
-    "buffer_fill_percentage": 45.2,
-    "buffer_size_mb": 2.26,
-    "max_buffer_mb": 5.0,
-    "chunks_in_buffer": 584,
-    "total_bytes_written": 125829120,
-    "total_bytes_read": 115347456,
-    "prebuffered": true,
-    "server": "running"
-}
-```
-
-### GET `/`
-HTML info page with current status and connection instructions
 
 ---
 
@@ -1628,7 +1288,7 @@ If `BLUETOOTH_MAC` is not set, or that device isn't connected, the server uses t
 
 ### Building from Source
 
-To modify buffer size, port, or other constants:
+To modify the port or other constants:
 
 ```bash
 # Clone the repository
@@ -1636,11 +1296,9 @@ git clone <repo>
 cd airvinyl
 
 # Edit src/pipewire-turntable-server.rs to customize:
-# - Buffer size: BUFFER_SIZE_MB constant
 # - Server port: SERVER_PORT constant
-# - Prebuffer threshold: PREBUFFER_PERCENT constant
 
-# Build using any method from Step 5:
+# Build using any method from Step 8:
 # Option A (cross): cross build --target aarch64-unknown-linux-gnu --release
 # Option B (musl): cargo build --release --target aarch64-unknown-linux-gnu
 # Option C (Pi): cargo build --release
@@ -1665,8 +1323,6 @@ CAPTURE_CMD='ffmpeg -loglevel quiet -re -i song.flac -f s16le -ar 44100 -ac 2 -'
 ### Configuration Constants
 
 ```rust
-const BUFFER_SIZE_MB: usize = 5;              // Buffer size in MB
-const PREBUFFER_PERCENT: f32 = 0.1;          // 10% prebuffer threshold
 const CHUNK_SIZE: usize = 4096;              // Audio chunk size
 const SERVER_PORT: u16 = 80;                 // HTTP server port (requires CAP_NET_BIND_SERVICE)
 ```
@@ -1692,9 +1348,9 @@ sudo systemctl restart turntable-server
 sudo journalctl -u turntable-server -f
 ```
 
-**Check stream status:**
+**Check playback status:**
 ```bash
-curl http://localhost/status
+curl http://localhost/api/airplay/status
 ```
 
 **Verify Bluetooth configuration (CRITICAL):**
@@ -1736,9 +1392,7 @@ bluetoothctl info XX:XX:XX:XX:XX:XX | grep -E "(Connected|Trusted)"
 - **Runtime:** Tokio async runtime
 - **HTTP Framework:** Axum (high-performance async web framework)
 - **Audio Capture:** bluealsa-cli subprocess with BlueALSA integration
-- **Streaming Protocol:** HTTP/1.1 with chunked transfer encoding
-- **Container Format:** WAV (RIFF header + raw PCM data)
-- **Concurrency:** Lock-based synchronization with Arc<RwLock<>>
+- **Audio Output:** AirPlay 2 via airplay2-rs
 
 ### Audio Pipeline
 
@@ -1753,45 +1407,26 @@ BlueALSA PCM (/org/bluealsa/hci0/dev_XX_XX_XX_XX_XX_XX/a2dpsnk/source)
     ↓
 bluealsa-cli open (captures raw PCM)
     ↓
-Ring Buffer (5MB, VecDeque<Bytes>)
+PcmTap (level meter, needle-drop detection)
     ↓
-HTTP Server (Axum/Tokio)
+airplay2-rs (ALAC encode, encrypt, sync)
     ↓
-WAV Stream (44-byte header + PCM data)
-    ↓
-Media Player (VLC, browsers, etc.)
+AirPlay 2 speakers
 ```
 
 ### Audio Format
-- **Container:** WAV (RIFF format with 44-byte header)
-- **Sample Rate:** 44.1 kHz (CD quality)
-- **Bit Depth:** 16-bit signed PCM
-- **Channels:** Stereo (2)
-- **Byte Rate:** 176.4 KB/s (44100 × 2 × 2)
 - **Input Codec:** A2DP (SBC, aptX, or AAC from Bluetooth)
-- **Output Format:** Uncompressed PCM in WAV container
-- **Streaming:** HTTP chunked transfer encoding (no RTP/RTSP)
-
-### Buffer System
-- **Ring Buffer:** 5MB circular buffer with overflow protection (VecDeque)
-- **Pre-buffering:** 60% fill threshold with semaphore-based waiting (~17 seconds of audio)
-- **Anti-Jitter:** Smooths network variations for stable playback
-- **Thread-Safe:** Arc<RwLock<>> for capture/streaming synchronization
-- **Underrun Handling:** Automatically detects and recovers from buffer empty conditions
-- **Zero-Copy:** Uses Bytes type for efficient memory handling
-- **Why 60%?** Testing showed 10-40% caused initial stuttering, 70-85% with hysteresis caused thrashing. 60% with simple semaphore re-arming provided smooth startup.
+- **Capture:** 16, 24 or 32-bit PCM from BlueALSA
+- **Output:** ALAC over AirPlay 2
 
 ### Performance Characteristics
 - **Memory Usage:** ~5-10MB (vs ~50MB Python)
 - **CPU Usage:** ~5-10% on Pi 4 (vs ~15-25% Python)
-- **Latency:** 10-50ms typical (vs 100-500ms Python)
-- **Network Bandwidth:** ~176 KB/s per client (44.1kHz stereo PCM)
-- **Concurrent Clients:** 10+ supported
+- **Latency:** About 1–2 seconds from stylus to speaker, normal for AirPlay
 
 ### System Requirements
 - **Hardware:** Raspberry Pi 4 (2GB+), Pi 3B+, Pi 5, or Pi Zero 2 W
 - **RAM:** 512MB minimum (1GB recommended)
-- **Network:** 200KB/s minimum bandwidth per client
 - **CPU:** ARM Cortex-A53 or newer
 
 ---
@@ -1811,7 +1446,6 @@ airvinyl/
 ├── config/
 │   ├── airvinyl-tuning.service         # Boot-time OS tuning for AirPlay
 │   ├── airvinyl-wifi-powersave.conf    # NetworkManager: keep Wi-Fi power saving off
-│   ├── avahi-turntable.service         # mDNS service definition
 │   ├── bluetooth-main.conf.example     # Bluetooth configuration
 │   └── config.example.json             # App configuration template
 ├── Cargo.toml                          # Rust dependencies
@@ -1845,13 +1479,13 @@ airvinyl was MIT licensed until AirPlay 2 support was added. It now links [airpl
 
 **Status:** Production Ready ✅
 
-This project has been tested extensively on Raspberry Pi 4 with an Audio Technica AT-TT turntable and various iOS/macOS devices. The 60% prebuffer configuration provides smooth, artifact-free streaming from startup.
+This project has been tested extensively on Raspberry Pi 4 with an Audio Technica AT-TT turntable and various iOS/macOS devices.
 
 **Known Working Configurations:**
-- ✅ Raspberry Pi 4 4GB + AT-TT Turntable + VLC (iOS/macOS)
+- ✅ Raspberry Pi 4 4GB + AT-TT Turntable
+- ✅ Raspberry Pi Zero 2 W + AT-TT Turntable + HomePods
 - ✅ Raspberry Pi OS Lite (Debian 13 "Trixie") 64-bit
 - ✅ BlueALSA 4.3.1 + BlueZ 5.82
-- ✅ Multiple simultaneous clients (tested with 3+ devices)
 
 ---
 
@@ -1873,32 +1507,17 @@ This project has been tested extensively on Raspberry Pi 4 with an Audio Technic
 **Q: Which AirPlay speakers work?**  
 A: HomePod and HomePod mini, plus speakers and TVs that accept HomeKit transient pairing. Apple TV works after a one-time PIN pairing on the web page. A Sonos Move works on its own; grouping it with HomePods is untested. Speakers that offer no pairing method we can use are marked "Not supported" in the speaker list.
 
-**Q: Do I still need VLC?**  
-A: No. AirPlay goes straight from the Pi to your speakers. The HTTP stream is still there if you want it.
-
 **Q: Why not use PulseAudio/PipeWire directly for Bluetooth?**  
 A: PipeWire doesn't register A2DP profiles with BlueZ's SDP server. Devices querying for audio sinks get "0 services" and refuse to connect. BlueALSA solves this by properly registering the A2DP sink endpoints.
 
 **Q: Can I use this with multiple Bluetooth devices?**  
 A: Yes! Pair each one from the web page. The server plays whichever paired source is connected, or prefers one set via `BLUETOOTH_MAC`. However, only one device can stream at a time (Bluetooth limitation).
 
-**Q: Why HTTP/WAV instead of RTP/RTSP?**  
-A: Simplicity and compatibility. HTTP/WAV works with every media player out of the box, requires no special codecs, and is trivial to debug. For local network streaming, the overhead is negligible.
-
 **Q: What's the latency?**  
-A: Typically 10-50ms depending on network and device. Low enough for most use cases, but not suitable for lip-sync critical applications (use direct Bluetooth for that).
-
-**Q: Can I record the stream?**  
-A: Yes! Just `curl http://airvinyl.local/stream > recording.wav` to save to disk.
-
-**Q: Why 60% prebuffer specifically?**  
-A: Extensive testing showed 10-40% caused initial stuttering, 70-85% with hysteresis checking caused buffer thrashing. 60% with simple semaphore re-arming provided smooth startup with no artifacts.
+A: About 1–2 seconds from stylus to speaker. That's normal for AirPlay.
 
 **Q: Does this work with non-turntable devices?**  
 A: Absolutely! Any Bluetooth A2DP audio source works: phones, tablets, Bluetooth speakers in transmit mode, computers, etc.
-
-**Q: Can I stream to my HomePod/AirPlay devices?**  
-A: Yes! Use VLC Player on your Apple device as an AirPlay bridge. Open the stream in VLC (either from Local Network or via `http://airvinyl.local/stream`), then use your device's AirPlay controls to stream to HomePod or other AirPlay speakers. **Note:** Macs can only AirPlay to a single device at a time, while iOS/iPadOS devices can AirPlay to multiple speakers simultaneously (multi-room audio).
 
 ---
 

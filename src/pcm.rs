@@ -38,15 +38,6 @@ impl SampleFormat {
         }
     }
 
-    /// Bits per sample as written in a WAV header.
-    pub fn wav_bits(self) -> u16 {
-        match self {
-            Self::S16Le => 16,
-            Self::S24Le => 24,
-            Self::S32Le => 32,
-        }
-    }
-
     fn to_i16(self, b: &[u8]) -> i16 {
         match self {
             Self::S16Le => i16::from_le_bytes([b[0], b[1]]),
@@ -227,10 +218,6 @@ impl PcmTap {
         if self.sender.lock().unwrap().take().is_some() {
             info!("🔌 Capture detached from AirPlay stream");
         }
-    }
-
-    pub fn is_attached(&self) -> bool {
-        self.sender.lock().unwrap().is_some()
     }
 
     pub fn frames_dropped(&self) -> u64 {

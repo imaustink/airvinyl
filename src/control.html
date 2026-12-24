@@ -266,9 +266,6 @@
   .switch:checked::after { transform: translateX(20px); }
   .switch:disabled { opacity: 0.4; }
 
-  .links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-  .links a { color: var(--text-2); text-decoration: none; font-size: 14px; }
-  .links a:hover { color: var(--text); text-decoration: underline; }
 
   /* Apply bar for a changed speaker selection */
   .applybar {
@@ -308,7 +305,7 @@
 
 <div class="app">
   <header class="top">
-    <span class="brand"><img src="/favicon.svg" alt="" width="32" height="32">airvinyl</span>
+    <span class="brand"><img src="/favicon.svg" alt="" width="32" height="32">AirVinyl</span>
   </header>
 
   <div class="layout">
@@ -387,9 +384,6 @@
           <span class="setting-text">Discoverable<span class="setting-hint" style="display:block">Lets a turntable find airvinyl by itself</span></span>
           <input id="btDiscoverable" class="switch" type="checkbox" role="switch">
         </label>
-        <div class="card-foot links">
-          <a id="streamLink" href="/stream">HTTP stream</a>
-        </div>
       </section>
     </div>
   </div>
