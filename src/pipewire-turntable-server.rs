@@ -1,6 +1,7 @@
 mod airplay;
 mod avahi;
 mod bluetooth;
+mod icons;
 mod pcm;
 
 use axum::{
@@ -611,7 +612,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/status", get(status))
         .with_state(state)
         .merge(airplay_routes)
-        .merge(bluetooth_routes);
+        .merge(bluetooth_routes)
+        .merge(icons::router());
 
     // Start HTTP server
     let port: u16 = std::env::var("HTTP_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(SERVER_PORT);

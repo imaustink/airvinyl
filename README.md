@@ -1,4 +1,8 @@
-# 🎵 airvinyl: Bluetooth Turntable → AirPlay 2
+<p align="center">
+  <img src="assets/logo/airvinyl-icon-rounded.svg" alt="airvinyl logo: a record with a slice of its grooves lifting off as pixelated waves" width="160">
+</p>
+
+# airvinyl: Bluetooth Turntable → AirPlay 2
 
 Turn a Raspberry Pi into a Bluetooth audio receiver that plays straight to your **AirPlay 2 speakers** (HomePod, HomePod mini, AirPlay 2 TVs and speakers), in sync across rooms. Drop the needle and the music starts on your speakers. Lift it and they're released. You don't need a phone, VLC, or anything else in the middle.
 
@@ -1800,7 +1804,9 @@ airvinyl/
 │   ├── pipewire-turntable-server.rs    # Capture, HTTP server, main
 │   ├── airplay.rs                      # AirPlay 2 supervisor + /api/airplay
 │   ├── pcm.rs                          # PCM conversion, level meter, fan-out
+│   ├── icons.rs                        # Favicon, home screen icons, web manifest
 │   └── control.html                    # Web control page (served at /)
+├── assets/logo/                        # Logo files, usage notes and generator
 ├── config/
 │   ├── airvinyl-tuning.service         # Boot-time OS tuning for AirPlay
 │   ├── airvinyl-wifi-powersave.conf    # NetworkManager: keep Wi-Fi power saving off

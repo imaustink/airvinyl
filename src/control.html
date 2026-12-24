@@ -9,6 +9,10 @@
 <meta name="apple-mobile-web-app-title" content="airvinyl">
 <meta name="color-scheme" content="light dark">
 <title>airvinyl</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <style>
   :root {
     --bg: #f5f3ee;
@@ -72,13 +76,14 @@
              calc(32px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
   }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; margin-bottom: 8px; }
-  .brand { font-size: 17px; font-weight: 600; }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; }
+  .brand img { display: block; width: 32px; height: 32px; }
   .brand-sub { color: var(--text-3); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .layout { display: grid; gap: 16px; }
-  .col { display: grid; gap: 16px; align-content: start; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
   @media (min-width: 900px) {
     .app { max-width: 1040px; padding-left: 32px; padding-right: 32px; padding-top: 24px; }
-    .layout { grid-template-columns: 400px 1fr; gap: 24px; align-items: start; }
+    .layout { grid-template-columns: 400px minmax(0, 1fr); gap: 24px; align-items: start; }
     .layout > .col:first-child { position: sticky; top: 24px; }
   }
 
@@ -176,6 +181,7 @@
   .meter-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); opacity: 0.5; }
   .meter-scale { position: relative; height: 16px; font-size: 11px; color: var(--text-3); }
   .meter-scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .meter-scale span:not([style]) { display: none; }  /* until the threshold is known */
 
   .volume { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
   .volume svg { width: 18px; height: 18px; color: var(--text-2); flex: none; }
@@ -201,7 +207,7 @@
     background: #fff; border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,0.25);
   }
 
-  .msg { margin-top: 16px; padding: 12px 16px; border-radius: 10px; background: var(--sunken);
+  .msg { overflow-wrap: anywhere; margin-top: 16px; padding: 12px 16px; border-radius: 10px; background: var(--sunken);
          color: var(--text-2); font-size: 14px; }
   .msg.err { color: var(--err); }
   .stats { margin-top: 12px; font-size: 12px; color: var(--text-3); line-height: 1.6; }
@@ -219,7 +225,7 @@
   .item-meta { font-size: 13px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item-meta .on { color: var(--ok); }
   .item-actions { display: flex; align-items: center; gap: 4px; flex: none; }
-  .empty { padding: 12px 20px 20px; color: var(--text-3); font-size: 14px; }
+  .empty { overflow-wrap: anywhere; padding: 12px 20px 20px; color: var(--text-3); font-size: 14px; }
   .empty.err { color: var(--err); }
 
   /* Speaker rows are toggles: tap anywhere on the row */
@@ -304,7 +310,7 @@
 
 <div class="app">
   <header class="top">
-    <span class="brand">airvinyl</span>
+    <span class="brand"><img src="/favicon.svg" alt="" width="32" height="32">airvinyl</span>
     <span class="brand-sub" id="source">Turntable to AirPlay</span>
   </header>
 
