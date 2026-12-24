@@ -1,0 +1,13 @@
+# Accepts Bluetooth pairing without a PIN, since turntables can't show or enter one.
+[Unit]
+Description=Bluetooth pairing agent for AirVinyl
+After=bluetooth.service
+PartOf=bluetooth.service
+
+[Service]
+ExecStart=/usr/bin/bt-agent -c NoInputNoOutput
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=bluetooth.target

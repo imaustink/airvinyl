@@ -2,6 +2,7 @@
 name = "pipewire-turntable-server"
 version = "0.1.0"
 edition = "2021"
+license = "GPL-3.0-or-later"
 
 [[bin]]
 name = "pipewire-turntable-server"
@@ -10,16 +11,26 @@ path = "src/pipewire-turntable-server.rs"
 [dependencies]
 tokio = { version = "1.40", features = ["full"] }
 axum = "0.7"
-tower = "0.5"
-tower-http = { version = "0.5", features = ["trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-bytes = "1.7"
-futures = "0.3"
-async-stream = "0.3"
 ctrlc = "3.4"
+
+flate2 = "1"
 
 # System
 libc = "0.2"
+
+# AirPlay 2 sender (GPL-3.0-or-later). Alpha with an unstable API, so every
+# crate is pinned to the same commit; bump them together.
+airplay-client = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7ebf89577f13cba28589f21c4791539f56f6f123" }
+airplay-core = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7ebf89577f13cba28589f21c4791539f56f6f123" }
+airplay-audio = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7ebf89577f13cba28589f21c4791539f56f6f123" }
+airplay-discovery = { git = "https://github.com/lmcgartland/airplay2-rs", rev = "7ebf89577f13cba28589f21c4791539f56f6f123" }
+zbus = { version = "6.8.0", default-features = false, features = ["tokio", "proxy"] }
+
+# Local fix to airplay-discovery: run the mDNS daemon only during scans so it
+# doesn't take UDP 5353 away from Avahi. See vendor/airplay-discovery/Cargo.toml.
+[patch."https://github.com/lmcgartland/airplay2-rs"]
+airplay-discovery = { path = "vendor/airplay-discovery" }

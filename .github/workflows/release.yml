@@ -1,0 +1,22 @@
+# Push a tag like v0.2.0 to build AirVinyl for the Pi and publish it as a release.
+# install.sh downloads the latest one.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  bundle:
+    # The build needs the same glibc or newer on the Pi: 24.04 has 2.39, Trixie has 2.41.
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --release
+      - run: cargo build --release
+        env:
+          CARGO_PROFILE_RELEASE_STRIP: "true"
+      - run: ./build.sh bundle target/release/pipewire-turntable-server
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/airvinyl-aarch64.tar.gz dist/airvinyl-aarch64.tar.gz.sha256
+        env:
+          GH_TOKEN: ${{ github.token }}

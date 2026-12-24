@@ -1,23 +1,24 @@
 [Unit]
-Description=Bluetooth Audio to HTTP WAV Streaming Server (Rust)
-After=pipewire.service pipewire-pulse.service bluetooth.target
-Wants=pipewire.service pipewire-pulse.service
+Description=AirVinyl: Bluetooth to AirPlay 2
+After=network-online.target bluealsa.service bluetooth.target airvinyl-tuning.service
+Wants=network-online.target bluealsa.service
 
 [Service]
 Type=simple
-User=dietpi
-WorkingDirectory=/home/dietpi
-# IMPORTANT: Replace AA:BB:CC:DD:EE:FF with your Bluetooth device's MAC address
-# Find your device MAC with: bluetoothctl devices
-Environment="BLUETOOTH_MAC=AA:BB:CC:DD:EE:FF"
+User=airvinyl
+# Speaker choice (airvinyl-settings.json) and Apple TV pairing keys are saved here
+StateDirectory=airvinyl
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/airvinyl
 Environment="RUST_LOG=info"
-Environment="XDG_RUNTIME_DIR=/run/user/1000"
-Environment="DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus"
-ExecStart=/home/dietpi/pipewire-turntable-server
+# Put your own settings in this file, not here. Updates replace this unit.
+EnvironmentFile=-/etc/default/airvinyl
+ExecStart=/usr/local/bin/pipewire-turntable-server
 Restart=always
 RestartSec=5
 Nice=-10
-AmbientCapabilities=CAP_NET_BIND_SERVICE
+# Port 80, PTP ports 319/320 (multi-room sync), real-time AirPlay sender thread
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_SYS_NICE
 
 [Install]
 WantedBy=multi-user.target

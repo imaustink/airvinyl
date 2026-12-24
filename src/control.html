@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141312" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="airvinyl">
+<meta name="color-scheme" content="light dark">
+<title>airvinyl</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<style>
+  :root {
+    --bg: #f5f3ee;
+    --surface: #ffffff;
+    --sunken: #ece9e2;
+    --text: #1c1b19;
+    --text-2: #5f5b54;
+    --text-3: #8c877e;
+    --line: rgba(28, 27, 25, 0.09);
+    --accent: #b0432a;
+    --on-accent: #ffffff;
+    --ok: #3d7a52;
+    --warn: #a2650f;
+    --err: #b02f25;
+    --vinyl: #1b1a19;
+    --vinyl-groove: #262423;
+    --shadow: 0 1px 2px rgba(28, 27, 25, 0.06), 0 1px 1px rgba(28, 27, 25, 0.04);
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+    --fast: 120ms;
+    --mid: 220ms;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141312;
+      --surface: #1e1d1b;
+      --sunken: #282624;
+      --text: #f0ede7;
+      --text-2: #aaa59c;
+      --text-3: #7a756d;
+      --line: rgba(240, 237, 231, 0.08);
+      --accent: #d9694a;
+      --on-accent: #1a0d08;
+      --ok: #6cbf8b;
+      --warn: #dba24a;
+      --err: #ee8277;
+      --vinyl: #0c0c0b;
+      --vinyl-groove: #191817;
+      --shadow: none;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; touch-action: pan-x pan-y; }  /* scroll, but no pinch or double-tap zoom */
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 400 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button, input { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ---- Shell ------------------------------------------------------------ */
+  .app {
+    max-width: 560px;
+    margin: 0 auto;
+    padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+             calc(32px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; margin-bottom: 8px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; }
+  .brand img { display: block; width: 32px; height: 32px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
+  @media (min-width: 900px) {
+    .app { max-width: 1040px; padding-left: 32px; padding-right: 32px; padding-top: 24px; }
+    .layout { grid-template-columns: 400px minmax(0, 1fr); gap: 24px; align-items: start; }
+    .layout > .col:first-child { position: sticky; top: 24px; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    min-height: 60px; padding: 12px 12px 4px 20px;
+  }
+  .card-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .card-head .aside { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 14px; }
+  .card-foot { padding: 12px 20px 16px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 13px; }
+
+  /* ---- Buttons ---------------------------------------------------------- */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 40px; padding: 0 16px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--sunken); color: var(--text);
+    font-size: 15px; font-weight: 500; cursor: pointer; white-space: nowrap;
+    transition: background-color var(--fast) var(--ease), opacity var(--fast) var(--ease), transform var(--fast) var(--ease);
+  }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+  .btn.quiet { background: transparent; border-color: transparent; color: var(--text-2); padding: 0 8px; }
+  .btn.icon { width: 40px; padding: 0; }
+  .btn.small { min-height: 36px; padding: 0 12px; font-size: 14px; }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  @media (hover: hover) {
+    .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--sunken) 88%, var(--text)); }
+    .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, #000); }
+    .btn.quiet:hover:not(:disabled) { background: var(--sunken); }
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+  svg { stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---- Now playing ------------------------------------------------------ */
+  .now { padding: 20px; }
+  .now-top { display: flex; align-items: center; gap: 20px; }
+  .now-text { min-width: 0; flex: 1; }
+  .phase { display: flex; align-items: center; gap: 8px; font-size: 22px; font-weight: 600; line-height: 1.25; }
+  .dest { margin-top: 4px; color: var(--text-2); font-size: 15px; overflow-wrap: anywhere; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.err { background: var(--err); }
+
+  /* The record: grooves and label turn at 33⅓ rpm while audio streams. */
+  .disc {
+    position: relative; flex: none; width: 104px; aspect-ratio: 1; border-radius: 50%;
+    background: var(--vinyl);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  }
+  .platter {
+    position: absolute; inset: 0; border-radius: 50%;
+    background:
+      radial-gradient(circle, var(--surface) 0 2.4%, transparent 2.8%),
+      radial-gradient(circle, var(--accent) 0 30%, var(--vinyl) 30.5% 33%, transparent 33.5%),
+      repeating-radial-gradient(circle, var(--vinyl) 0 1.2px, var(--vinyl-groove) 1.2px 2.4px);
+    animation: spin 1.8s linear infinite;
+    animation-play-state: paused;
+  }
+  .platter::after {           /* a print mark on the label, so the turn reads */
+    content: ""; position: absolute; left: 43%; top: 26%; width: 14%; height: 3%;
+    border-radius: 2px; background: rgba(255, 255, 255, 0.6);
+  }
+  .disc::after {              /* the sheen stays put while the record turns */
+    content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(from 20deg, transparent 0 8%, rgba(255,255,255,0.08) 14%, transparent 22% 58%,
+                rgba(255,255,255,0.05) 64%, transparent 72%);
+  }
+  .disc.spinning .platter { animation-play-state: running; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .platter { animation: none; } }
+
+  .transport { width: 100%; min-height: 48px; margin-top: 20px; }
+
+  .readout { margin-top: 20px; }
+  .readout-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+                 font-size: 13px; color: var(--text-3); }
+  .readout-row .val { color: var(--text-2); }
+
+  /* Input level: grey, then the accent color once it is loud enough to count as music */
+  .meter { position: relative; height: 8px; margin: 8px 0 4px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+  .meter-fill {
+    position: absolute; inset: 0; transform-origin: left; transform: scaleX(0);
+    background: var(--text-3); border-radius: 4px;
+    transition: transform var(--mid) var(--ease), background-color var(--mid) var(--ease);
+  }
+  .meter-fill.live { background: var(--accent); }
+
+  .volume { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .volume svg { width: 18px; height: 18px; color: var(--text-2); flex: none; }
+  .volume .num { width: 40px; text-align: right; font-size: 14px; color: var(--text-2); }
+  input[type=range] {
+    --pct: 0%;
+    flex: 1; min-width: 0; height: 44px; margin: 0; background: transparent;
+    -webkit-appearance: none; appearance: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 6px; border-radius: 3px;
+    background: linear-gradient(to right, var(--text-2) var(--pct), var(--sunken) var(--pct));
+  }
+  input[type=range].unset::-webkit-slider-runnable-track { background: var(--sunken); }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--sunken); }
+  input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--text-2); }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%;
+    background: #fff; border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 24px; height: 24px; border-radius: 50%;
+    background: #fff; border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  }
+
+  .msg { overflow-wrap: anywhere; margin-top: 16px; padding: 12px 16px; border-radius: 10px; background: var(--sunken);
+         color: var(--text-2); font-size: 14px; }
+  .msg.err { color: var(--err); }
+
+  /* ---- Lists ------------------------------------------------------------ */
+  .list { list-style: none; margin: 0; padding: 0 0 4px; }
+  .item {
+    display: flex; align-items: center; gap: 12px;
+    min-height: 60px; padding: 8px 12px 8px 20px;
+    border-top: 1px solid var(--line);
+  }
+  .item:first-child { border-top: 0; }
+  .item-text { flex: 1; min-width: 0; }
+  .item-name { font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item-meta { font-size: 13px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item-meta .on { color: var(--ok); }
+  .item-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+  .empty { overflow-wrap: anywhere; padding: 12px 20px 20px; color: var(--text-3); font-size: 14px; }
+  .empty.err { color: var(--err); }
+
+  /* Speaker rows are toggles: tap anywhere on the row */
+  .pick { cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  .pick:active { background: var(--sunken); }
+  .pick.off { cursor: default; }
+  .pick.off:active { background: none; }
+  .pick.off .item-name { color: var(--text-3); }
+  .check {
+    width: 24px; height: 24px; flex: none; border-radius: 50%;
+    border: 1.5px solid var(--text-3);
+    display: grid; place-items: center; color: transparent;
+    transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+  }
+  .check svg { width: 14px; height: 14px; stroke-width: 2.5; }
+  .pick[aria-checked=true] .check { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .pick.off .check, .item.missing .check { border-style: dashed; opacity: 0.6; }
+
+  .pin { width: 72px; height: 36px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line);
+         background: var(--bg); font-size: 16px; text-align: center; }
+
+  /* Settings rows with switches */
+  .setting { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+             min-height: 64px; padding: 12px 20px; border-top: 1px solid var(--line); cursor: pointer; }
+  .setting:first-child { border-top: 0; }
+  .setting-text { min-width: 0; }
+  .setting-hint { font-size: 13px; color: var(--text-3); }
+  .setting label { display: block; cursor: pointer; }
+  .setting-title { display: flex; align-items: center; }
+  /* Drawn small, but with a finger-sized area to tap */
+  .info { width: 44px; height: 44px; margin: -12px 0 -12px -4px; padding: 0; border: 0; background: none; color: var(--text-3);
+          display: grid; place-items: center; cursor: pointer; }
+  .info svg { width: 18px; height: 18px; }
+  .info[aria-expanded=true] { color: var(--text); }
+  .setting-more { padding: 0 20px 16px; font-size: 13px; color: var(--text-2); }
+  .setting-more p { margin: 0 0 8px; }
+  .setting-more p:last-child { margin: 0; }
+  .setting-more b { font-weight: 500; color: var(--text); }
+  .switch {
+    -webkit-appearance: none; appearance: none; flex: none; margin: 0; cursor: pointer;
+    position: relative; width: 48px; height: 28px; border-radius: 14px; background: var(--sunken);
+    border: 1px solid var(--line);
+    transition: background-color var(--mid) var(--ease);
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+    transition: transform var(--mid) var(--ease);
+  }
+  .switch:checked { background: var(--ok); }
+  .switch:checked::after { transform: translateX(20px); }
+  .switch:disabled { opacity: 0.4; }
+
+
+  /* Apply bar for a changed speaker selection */
+  .applybar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    padding: 12px calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    border-top: 1px solid var(--line);
+    transform: translateY(100%); visibility: hidden;
+    transition: transform var(--mid) var(--ease), visibility 0s var(--mid);
+  }
+  .applybar.show { transform: none; visibility: visible; transition: transform var(--mid) var(--ease); }
+  .applybar-in { max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 8px; }
+  .applybar-in .label { flex: 1; min-width: 0; font-size: 15px; color: var(--text-2); }
+  .applybar .btn { min-height: 44px; }
+  body.applying .app { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+  .toast {
+    position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); z-index: 20;
+    width: max-content; max-width: min(480px, calc(100% - 32px)); padding: 12px 16px; border-radius: 12px;
+    background: var(--text); color: var(--bg); font-size: 14px;
+    transform: translate(-50%, -8px); opacity: 0; pointer-events: none;
+    transition: transform var(--mid) var(--ease), opacity var(--mid) var(--ease);
+  }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="7 4 19 12 7 20 7 4"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6a1.4 1.4 0 0 1-1 .4H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.8"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="top">
+    <span class="brand"><img src="/favicon.svg" alt="" width="32" height="32">AirVinyl</span>
+  </header>
+
+  <div class="layout">
+    <div class="col">
+      <section class="card now" aria-live="polite" aria-label="Now playing">
+        <div class="now-top">
+          <div class="disc" id="disc" aria-hidden="true"><div class="platter"></div></div>
+          <div class="now-text">
+            <div class="phase"><span id="dot" class="dot"></span><span id="phase">Loading</span></div>
+            <div class="dest" id="dest"></div>
+          </div>
+        </div>
+
+        <button id="transport" class="btn transport"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Play</span></button>
+
+        <div class="readout">
+          <div class="readout-row"><span>Input</span><span class="val num" id="levelText">No signal</span></div>
+          <div class="meter" title="Input level">
+            <div class="meter-fill" id="level"></div>
+          </div>
+        </div>
+
+        <div class="volume">
+          <svg aria-hidden="true"><use href="#i-volume"/></svg>
+          <input id="volume" class="unset" type="range" min="0" max="100" step="1" aria-label="Speaker volume">
+          <span id="volText" class="num">–</span>
+        </div>
+
+        <div id="msg" class="msg" hidden></div>
+      </section>
+
+      <section class="card" aria-labelledby="bt-h">
+        <div class="card-head">
+          <h2 id="bt-h">Source</h2>
+          <div class="aside">
+            <span id="scanText" class="num"></span>
+            <button id="scan" class="btn small"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Scan</span></button>
+          </div>
+        </div>
+        <ul id="btDevices" class="list"><li class="empty">Loading</li></ul>
+        <div id="btMsg" class="msg" style="margin: 0 20px 16px" hidden></div>
+        <label class="setting" id="btAllRow" hidden>
+          <span class="setting-text">Show all Bluetooth devices<span class="setting-hint" style="display:block" id="btHidden">Not just audio gear</span></span>
+          <input id="btAll" class="switch" type="checkbox" role="switch">
+        </label>
+        <div class="card-foot">To add a turntable, phone or other player, put it in Bluetooth pairing mode, then Scan and tap Pair. Or turn on “Visible to new devices” and pick <span class="bt-name">airvinyl</span> in its Bluetooth menu.</div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card" aria-labelledby="spk-h">
+        <div class="card-head">
+          <h2 id="spk-h">Speakers</h2>
+          <div class="aside">
+            <span id="spkCount"></span>
+            <button id="refresh" class="btn icon quiet" aria-label="Search again"><svg aria-hidden="true"><use href="#i-refresh"/></svg></button>
+          </div>
+        </div>
+        <ul id="speakers" class="list"><li class="empty">Searching the network</li></ul>
+        <div class="card-foot">Pick several to play them in sync.</div>
+      </section>
+
+
+      <section class="card" aria-label="Settings">
+        <label class="setting">
+          <span class="setting-text">AirPlay output<span class="setting-hint" style="display:block">Play to the speakers when music starts</span></span>
+          <input id="enabled" class="switch" type="checkbox" role="switch">
+        </label>
+        <label class="setting">
+          <span class="setting-text">Set speaker volume<span class="setting-hint" style="display:block">Off leaves the volume to each speaker</span></span>
+          <input id="volControl" class="switch" type="checkbox" role="switch">
+        </label>
+        <div class="setting">
+          <div class="setting-text">
+            <div class="setting-title">
+              <label for="btDiscoverable">Visible to new devices</label>
+              <button id="btInfo" class="info" type="button" aria-label="When to use this" aria-expanded="false" aria-controls="btMore"><svg aria-hidden="true"><use href="#i-info"/></svg></button>
+            </div>
+            <label for="btDiscoverable" class="setting-hint">Shows “<span class="bt-name">airvinyl</span>” in other devices' Bluetooth menus</label>
+          </div>
+          <input id="btDiscoverable" class="switch" type="checkbox" role="switch">
+        </div>
+        <div id="btMore" class="setting-more" hidden>
+          <p><b>Turn it on</b> to connect a phone or computer, then pick “<span class="bt-name">airvinyl</span>” in its Bluetooth menu. Some turntables need it too, because they look for a speaker by themselves.</p>
+          <p><b>Leave it off</b> the rest of the time. Devices you've already paired still connect, and Scan still works.</p>
+          <p>While it's on, anyone nearby can connect and play to your speakers without a code.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="applybar" id="applybar" role="region" aria-label="Speaker changes">
+  <div class="applybar-in">
+    <span class="label" id="applyLabel"></span>
+    <button id="cancel" class="btn quiet">Cancel</button>
+    <button id="save" class="btn primary">Use these</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+// Safari on iOS ignores user-scalable=no, so stop its pinch gesture here too.
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+const PHASES = {
+  disabled:    ["AirPlay is off", ""],
+  idle:        ["Waiting for music", ""],
+  connecting:  ["Connecting", "warn"],
+  streaming:   ["Playing", "ok"],
+  paused:      ["Paused", "warn"],
+  standing_by: ["Standing by", ""],
+  retrying:    ["Can't reach the speakers", "err"],
+};
+let status = null;
+let speakers = [];
+let selection = null;      // speaker names picked in the UI, in order (null = untouched)
+let volumeDragging = false;
+let volumeSentAt = 0;      // when we last sent a volume, so polls don't snap the slider back
+let volumeTimer = null;
+let statusTimer = null;
+let fastUntil = 0;          // poll quickly for a moment after a button press
+let drawnTargets = null;    // the targets the speaker list was last drawn with
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+let toastTimer = null;
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 4000);
+}
+function fail(e) { toast(e.message || String(e)); }
+
+async function api(path, body) {
+  if (body !== undefined) fastUntil = Date.now() + 6000;
+  const opts = body === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+  };
+  const res = await fetch(path, opts);
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : {};
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function dbToPct(db) { return Math.max(0, Math.min(100, (db + 70) / 70 * 100)); }
+// AirPlay reports hardware ids; show what people call the thing
+function modelName(m) {
+  if (!m) return null;
+  const known = {
+    "AudioAccessory1,1": "HomePod", "AudioAccessory1,2": "HomePod",
+    "AudioAccessory5,1": "HomePod mini", "AudioAccessory6,1": "HomePod",
+    "AppleTV5,3": "Apple TV", "AppleTV6,2": "Apple TV 4K",
+    "AppleTV11,1": "Apple TV 4K", "AppleTV14,1": "Apple TV 4K",
+  };
+  if (known[m]) return known[m];
+  if (m.startsWith("AudioAccessory")) return "HomePod";
+  if (m.startsWith("AppleTV")) return "Apple TV";
+  if (/^(Mac|MacBook|iMac)/.test(m)) return "Mac";
+  return null;  // other makers use codes that mean nothing to people
+}
+// Saved targets and connected speakers as people see them: both halves of a
+// stereo pair become the pair's name
+function shown(list) {
+  const out = [];
+  for (const t of list) {
+    const row = speakerRows().find((r) => r.pair && r.members.some((sp) => matches(t, sp)));
+    const whole = row && row.members.every((sp) => list.some((x) => matches(x, sp)));
+    const name = whole ? row.name : t;
+    if (!whole || !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+function names(all) {
+  const list = shown(all);
+  if (list.length <= 2) return list.join(" + ");
+  return list.slice(0, 2).join(", ") + " and " + (list.length - 2) + " more";
+}
+
+// ---- Now playing ----------------------------------------------------------
+function renderStatus() {
+  const s = status; if (!s) return;
+  let [label, tone] = PHASES[s.phase] || [s.phase, ""];
+  if (s.phase === "connecting" && s.targets.length > 2) label = "Connecting to " + names(s.targets);
+  $("phase").textContent = label;
+  $("dot").className = "dot " + tone;
+  $("disc").classList.toggle("spinning", s.phase === "streaming");
+
+  $("dest").textContent = s.connected.length ? "On " + names(s.connected)
+    : s.targets.length ? (s.phase === "connecting" ? names(s.targets) : "Plays on " + names(s.targets))
+    : "Pick a speaker";
+
+  // One button: Stop while anything is happening, Play otherwise
+  const active = ["streaming", "paused", "connecting", "retrying"].includes(s.phase);
+  const tb = $("transport");
+  tb.dataset.action = active ? "stop" : "play";
+  tb.className = "btn transport" + (active ? "" : " primary");
+  tb.querySelector("use").setAttribute("href", active ? "#i-stop" : "#i-play");
+  tb.querySelector("span").textContent = active ? "Stop" : "Play";
+  if (!tb.dataset.sending) tb.disabled = !active && (!s.enabled || !s.targets.length);
+
+  const pct = s.signal_dbfs == null ? 0 : dbToPct(s.signal_dbfs);
+  $("level").style.transform = "scaleX(" + pct / 100 + ")";
+  $("level").classList.toggle("live", s.signal_dbfs != null && s.signal_dbfs > s.silence_threshold_dbfs);
+  const silent = s.signal_dbfs == null || s.signal_dbfs < -90;
+  const lvl = s.quiet_secs != null && s.quiet_secs > 3 ? "Quiet " + Math.round(s.quiet_secs) + " s" : silent ? "No signal" : "";
+  $("levelText").textContent = lvl;
+
+  let msg = s.last_error || s.note || "";
+  if (s.phase === "retrying" && s.retry_in_secs != null) {
+    msg = (s.last_error ? s.last_error + ". " : "") + "Trying again in " + Math.ceil(s.retry_in_secs) + " s";
+  } else if (s.phase === "connecting" && s.targets.length > 2) {
+    msg = "Speakers are set up one at a time, so a big group takes a little while";
+  }
+  $("msg").hidden = !msg;
+  $("msg").textContent = msg;
+  $("msg").classList.toggle("err", !!s.last_error);
+
+  $("enabled").checked = s.enabled;
+  if (!volumeDragging && Date.now() - volumeSentAt > 1500) {
+    $("volControl").checked = s.volume != null;
+    if (s.volume != null) setVolumeUi(Math.round(s.volume * 100));
+    else { $("volText").textContent = "–"; $("volume").classList.add("unset"); }
+  }
+
+  renderApplyBar();
+}
+
+function setVolumeUi(v) {
+  $("volume").value = v;
+  $("volume").style.setProperty("--pct", v + "%");
+  $("volume").classList.remove("unset");
+  $("volText").textContent = v + "%";
+}
+
+// ---- Speakers --------------------------------------------------------------
+function currentSelection() { return selection || (status ? status.targets.slice() : []); }
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+const matches = (t, sp) => same(t, sp.name) || same(t, sp.id);
+
+// One row per speaker, except that a stereo pair is a single row
+function speakerRows() {
+  const rows = [];
+  for (const sp of speakers) {
+    const pair = sp.stereo_pair;
+    const row = pair && rows.find((r) => r.pair === pair.id);
+    if (row) { row.members.push(sp); row.supported = row.supported && sp.supported; }
+    else rows.push({name: pair ? pair.name : sp.name, pair: pair && pair.id, members: [sp], supported: sp.supported});
+  }
+  return rows;
+}
+
+function renderSpeakers() {
+  const ul = $("speakers");
+  ul.textContent = "";
+  const sel = currentSelection();
+  const missing = sel.filter((t) => !speakers.some((sp) => matches(t, sp)));
+  // The speakers in use first (ordered by what's saved, so rows don't jump
+  // while you tap), then the others A to Z, then ones we can't stream to
+  const saved = status ? status.targets : [];
+  const inRow = (t, row) => row.members.some((sp) => matches(t, sp));
+  const rank = (row) => { const i = saved.findIndex((t) => inRow(t, row)); return i < 0 ? 1e3 : i; };
+  const sorted = speakerRows().sort((a, b) =>
+    (rank(a) - rank(b)) || (b.supported - a.supported) || a.name.localeCompare(b.name));
+  const usableCount = sorted.filter((r) => r.supported).length;
+  $("spkCount").textContent = speakers.length ? usableCount + " found" : "";
+
+  if (!speakers.length && !missing.length) ul.append(el("li", "empty", "No AirPlay 2 speakers found"));
+
+  for (const row of sorted) {
+    const sp = row.members[0];
+    const count = row.members.filter((m) => sel.some((t) => matches(t, m))).length;
+    const on = count === row.members.length;
+    const half = count > 0 && !on;  // only one of a stereo pair was picked
+    const usable = row.supported || count > 0;
+    const li = el("li", "item pick" + (usable ? "" : " off"));
+    li.setAttribute("role", "checkbox");
+    li.setAttribute("aria-checked", half ? "mixed" : on);
+    li.setAttribute("aria-disabled", !usable);
+    li.tabIndex = usable ? 0 : -1;
+
+    const check = el("span", "check");
+    check.innerHTML = '<svg aria-hidden="true"><use href="#i-check"/></svg>';
+    const text = el("div", "item-text");
+    text.append(el("div", "item-name", row.name));
+    const meta = row.supported
+      ? [[modelName(sp.model), row.pair ? "stereo pair" : null].filter(Boolean).join(" "),
+         half ? "Only one side picked" : null]
+      : ["Not supported"];
+    const metaText = meta.filter(Boolean).join(" · ");
+    if (metaText) text.append(el("div", "item-meta", metaText));
+    li.append(check, text);
+
+    if (!row.pair && sp.needs_pin && sp.supported) li.append(pairControls(sp));
+
+    if (usable) {
+      const toggle = (e) => {
+        if (e.target.closest(".item-actions")) return;
+        const next = currentSelection().filter((t) => !inRow(t, row));
+        if (!on) next.push(...row.members.map((m) => m.name));
+        selection = next;
+        renderSpeakers();
+      };
+      li.addEventListener("click", toggle);
+      li.addEventListener("keydown", (e) => {
+        if (e.target === li && (e.key === " " || e.key === "Enter")) { e.preventDefault(); toggle(e); }
+      });
+    }
+    ul.append(li);
+  }
+  for (const t of missing) {
+    const li = el("li", "item missing");
+    const text = el("div", "item-text");
+    text.append(el("div", "item-name", t), el("div", "item-meta", "Not on the network right now"));
+    li.append(el("span", "check"), text);
+    ul.append(li);
+  }
+  renderApplyBar();
+}
+
+function selectionChanged() {
+  return !!selection && JSON.stringify(selection) !== JSON.stringify(status ? status.targets : []);
+}
+
+function renderApplyBar() {
+  const changed = selectionChanged();
+  $("applybar").classList.toggle("show", changed);
+  document.body.classList.toggle("applying", changed);
+  if (!changed) return;
+  const n = shown(selection).length;
+  $("applyLabel").textContent = n ? n + (n === 1 ? " speaker" : " speakers") + " picked" : "No speakers picked";
+  $("save").disabled = !n;
+}
+
+function pairControls(sp) {
+  const box = el("div", "item-actions");
+  if (sp.paired) { box.append(el("span", "item-meta", "Paired")); return box; }
+  const start = el("button", "btn small", "Pair");
+  start.addEventListener("click", async () => {
+    start.disabled = true;
+    try {
+      await api("/api/airplay/pair/start", {speaker: sp.id});
+      box.textContent = "";
+      const pin = el("input", "pin num");
+      pin.type = "text"; pin.inputMode = "numeric"; pin.maxLength = 4; pin.placeholder = "PIN";
+      pin.autocomplete = "one-time-code";
+      pin.setAttribute("aria-label", "PIN shown on " + sp.name);
+      const ok = el("button", "btn small primary", "OK");
+      ok.addEventListener("click", async () => {
+        ok.disabled = true;
+        try {
+          await api("/api/airplay/pair/finish", {speaker: sp.id, pin: pin.value});
+          sp.paired = true; renderSpeakers();
+        } catch (e) { fail(e); ok.disabled = false; }
+      });
+      box.append(pin, ok); pin.focus();
+    } catch (e) { fail(e); start.disabled = false; }
+  });
+  box.append(start);
+  return box;
+}
+
+// Every poll costs the Pi CPU and airtime it also needs for the music, so
+// only poll quickly while there's something to watch.
+function statusDelay() {
+  const changing = status && ["connecting", "retrying"].includes(status.phase);
+  return changing || Date.now() < fastUntil ? 1000 : 3000;
+}
+
+async function refreshStatus() {
+  clearTimeout(statusTimer);
+  try {
+    status = await api("/api/airplay/status");
+    renderStatus();
+    const targets = JSON.stringify(status.targets);
+    if (!selection && targets !== drawnTargets) { drawnTargets = targets; renderSpeakers(); }
+  } catch (e) {
+    $("phase").textContent = "Can't reach AirVinyl";
+    $("dot").className = "dot err";
+    $("disc").classList.remove("spinning");
+  }
+  clearTimeout(statusTimer);
+  if (!document.hidden) statusTimer = setTimeout(refreshStatus, statusDelay());
+}
+
+// The server remembers the last list; `search` makes it look again.
+async function refreshSpeakers(search) {
+  $("refresh").disabled = true;
+  try { speakers = await api("/api/airplay/speakers" + (search ? "?refresh=true" : "")); renderSpeakers(); renderStatus(); }
+  catch (e) { $("speakers").textContent = ""; $("speakers").append(el("li", "empty err", e.message)); }
+  finally { $("refresh").disabled = false; }
+}
+
+$("refresh").addEventListener("click", () => refreshSpeakers(true));
+$("cancel").addEventListener("click", () => { selection = null; renderSpeakers(); });
+$("save").addEventListener("click", async () => {
+  $("save").disabled = true;
+  try {
+    await api("/api/airplay/targets", {targets: currentSelection()});
+    selection = null;
+    await refreshStatus();
+    renderSpeakers();
+  } catch (e) { fail(e); $("save").disabled = false; }
+});
+$("transport").addEventListener("click", (e) => {
+  const b = e.currentTarget;
+  b.disabled = true; b.dataset.sending = "1";
+  api("/api/airplay/" + (b.dataset.action === "stop" ? "stop" : "play"), {})
+    .catch(fail).finally(() => { delete b.dataset.sending; b.disabled = false; refreshStatus(); });
+});
+$("enabled").addEventListener("change", (e) =>
+  api("/api/airplay/enabled", {enabled: e.target.checked}).then(refreshStatus).catch(fail));
+
+// Send the volume while dragging (at most ~6 times a second) so playing
+// speakers follow the slider, and once more when it's released.
+function sendVolume() {
+  volumeTimer = null;
+  volumeSentAt = Date.now();
+  $("volControl").checked = true;
+  return api("/api/airplay/volume", {volume: Number($("volume").value) / 100}).catch(fail);
+}
+$("volume").addEventListener("input", (e) => {
+  volumeDragging = true;
+  setVolumeUi(Number(e.target.value));
+  if (!volumeTimer) volumeTimer = setTimeout(sendVolume, 150);
+});
+$("volume").addEventListener("change", async () => {
+  clearTimeout(volumeTimer);
+  await sendVolume();
+  volumeDragging = false;
+});
+$("volControl").addEventListener("change", (e) => {
+  volumeSentAt = Date.now();
+  const v = e.target.checked ? Number($("volume").value || 50) / 100 : null;
+  api("/api/airplay/volume", {volume: v}).then(refreshStatus).catch(fail);
+});
+
+// ---- Bluetooth ---------------------------------------------------------------
+let bt = null;
+let btTimer = null;
+const btLabel = (d) => d.name || d.address;
+
+function btButton(text, action, d, cls) {
+  const b = el("button", "btn small" + (cls ? " " + cls : ""), text);
+  b.disabled = !!(bt && bt.busy);
+  b.addEventListener("click", async () => {
+    if (action === "forget" && !confirm("Forget " + btLabel(d) + "? You'll need to pair it again.")) return;
+    b.disabled = true;
+    try { await api("/api/bluetooth/device", {address: d.address, action}); }
+    catch (e) { fail(e); }
+    refreshBluetooth();
+  });
+  return b;
+}
+
+function renderBluetooth() {
+  const s = bt; if (!s) return;
+  const ul = $("btDevices");
+  ul.textContent = "";
+  if (!s.available) {
+    ul.append(el("li", "empty err", s.error || "Bluetooth isn't available"));
+    $("scan").disabled = true; $("btDiscoverable").disabled = true; $("btAllRow").hidden = true;
+    return;
+  }
+  $("scan").disabled = false; $("btDiscoverable").disabled = false;
+  document.querySelectorAll(".bt-name").forEach((n) => { n.textContent = s.adapter.name || "airvinyl"; });
+  $("btDiscoverable").checked = s.adapter.discoverable;
+  $("btAllRow").hidden = !s.scanning && !$("btAll").checked;
+  $("btHidden").textContent = s.hidden ? s.hidden + " hidden right now" : "Not just audio gear";
+  $("scan").querySelector("span").textContent = s.scanning ? "Stop" : "Scan";
+  $("scanText").textContent = s.scanning && s.scan_secs_left != null ? s.scan_secs_left + " s" : "";
+
+
+  if (!s.devices.length) {
+    ul.append(el("li", "empty", s.scanning ? "Looking for Bluetooth audio devices" : "Nothing paired yet. Press Scan"));
+  }
+  const busyAddr = s.busy && s.busy.address;
+  for (const d of s.devices) {
+    const li = el("li", "item");
+    const text = el("div", "item-text");
+    text.append(el("div", "item-name", btLabel(d)));
+    const meta = el("div", "item-meta");
+    const state = d.connected ? "Connected" : d.paired ? "Paired" : null;
+    if (state) meta.append(el("span", d.connected ? "on" : "", state));
+    const rest = [
+      d.kind === "audio" ? "Audio" : null,
+    ].filter(Boolean).join(" · ");
+    if (rest) meta.append((state ? " · " : "") + rest);
+    text.append(meta);
+    li.append(text);
+
+    const actions = el("div", "item-actions");
+    if (busyAddr === d.address) {
+      actions.append(el("span", "item-meta",
+        { pair: "Pairing", connect: "Connecting", disconnect: "Disconnecting", forget: "Forgetting" }[s.busy.action] || "Working"));
+    } else if (!d.paired) {
+      actions.append(btButton("Pair", "pair", d, "primary"));
+    } else {
+      actions.append(btButton("Forget", "forget", d, "quiet"));
+      actions.append(d.connected ? btButton("Disconnect", "disconnect", d) : btButton("Connect", "connect", d));
+    }
+    li.append(actions);
+    ul.append(li);
+  }
+  const msg = s.busy ? null : (s.last_error || s.message);
+  $("btMsg").hidden = !msg;
+  $("btMsg").textContent = msg || "";
+  $("btMsg").classList.toggle("err", !!s.last_error);
+}
+
+async function refreshBluetooth() {
+  clearTimeout(btTimer);
+  try { bt = await api("/api/bluetooth/status" + ($("btAll").checked ? "?all=1" : "")); renderBluetooth(); }
+  catch (e) { bt = null; $("btDevices").textContent = ""; $("btDevices").append(el("li", "empty err", e.message)); }
+  // Poll quickly while something is happening
+  if (!document.hidden) btTimer = setTimeout(refreshBluetooth, bt && (bt.scanning || bt.busy) ? 1500 : 15000);
+}
+
+$("scan").addEventListener("click", async () => {
+  const stop = bt && bt.scanning;
+  try { await api(stop ? "/api/bluetooth/scan/stop" : "/api/bluetooth/scan", stop ? {} : {seconds: 30}); }
+  catch (e) { fail(e); }
+  refreshBluetooth();
+});
+$("btInfo").addEventListener("click", () => {
+  const open = $("btMore").hidden;
+  $("btMore").hidden = !open;
+  $("btInfo").setAttribute("aria-expanded", open);
+});
+$("btDiscoverable").addEventListener("change", (e) =>
+  api("/api/bluetooth/discoverable", {on: e.target.checked}).catch(fail).then(refreshBluetooth));
+$("btAll").addEventListener("change", refreshBluetooth);
+
+// ---- Polling, paused while the page is in the background --------------------
+function startPolling() {
+  refreshStatus();
+  refreshBluetooth();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { clearTimeout(statusTimer); clearTimeout(btTimer); }
+  else { startPolling(); refreshSpeakers(); }
+});
+startPolling();
+refreshSpeakers();
+</script>
+</body>
+</html>
