@@ -169,7 +169,7 @@
                  font-size: 13px; color: var(--text-3); }
   .readout-row .val { color: var(--text-2); }
 
-  /* Input level, with the point that counts as a needle drop marked */
+  /* Input level: grey, then the accent color once it is loud enough to count as music */
   .meter { position: relative; height: 8px; margin: 8px 0 4px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
   .meter-fill {
     position: absolute; inset: 0; transform-origin: left; transform: scaleX(0);
@@ -177,10 +177,6 @@
     transition: transform var(--mid) var(--ease), background-color var(--mid) var(--ease);
   }
   .meter-fill.live { background: var(--accent); }
-  .meter-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); opacity: 0.5; }
-  .meter-scale { position: relative; height: 16px; font-size: 11px; color: var(--text-3); }
-  .meter-scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-  .meter-scale span:not([style]) { display: none; }  /* until the threshold is known */
 
   .volume { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
   .volume svg { width: 18px; height: 18px; color: var(--text-2); flex: none; }
@@ -325,9 +321,7 @@
           <div class="readout-row"><span>Input</span><span class="val num" id="levelText">No signal</span></div>
           <div class="meter" title="Input level">
             <div class="meter-fill" id="level"></div>
-            <div class="meter-tick" id="tick"></div>
           </div>
-          <div class="meter-scale"><span id="tickLabel">starts here</span></div>
         </div>
 
         <div class="volume">
@@ -503,11 +497,8 @@ function renderStatus() {
   if (!tb.dataset.sending) tb.disabled = !active && (!s.enabled || !s.targets.length);
 
   const pct = s.signal_dbfs == null ? 0 : dbToPct(s.signal_dbfs);
-  const tick = dbToPct(s.silence_threshold_dbfs);
   $("level").style.transform = "scaleX(" + pct / 100 + ")";
   $("level").classList.toggle("live", s.signal_dbfs != null && s.signal_dbfs > s.silence_threshold_dbfs);
-  $("tick").style.left = tick + "%";
-  $("tickLabel").style.left = tick + "%";
   const silent = s.signal_dbfs == null || s.signal_dbfs < -90;
   const lvl = s.quiet_secs != null && s.quiet_secs > 3 ? "Quiet " + Math.round(s.quiet_secs) + " s" : silent ? "No signal" : "";
   $("levelText").textContent = lvl;
