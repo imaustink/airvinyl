@@ -580,7 +580,7 @@ function renderSpeakers() {
     text.append(el("div", "item-name", sp.name));
     const meta = sp.supported
       ? [on && sel.length > 1 && idx === 0 ? "Keeps time" : null, modelName(sp.model)]
-      : ["Needs Apple authentication"];
+      : ["Not supported"];
     text.append(el("div", "item-meta", meta.filter(Boolean).join(" · ")));
     li.append(check, text);
 

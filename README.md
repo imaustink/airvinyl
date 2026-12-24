@@ -623,7 +623,7 @@ sudo systemctl status turntable-server
 
 **Apple TV:** Tick it, press **Pair**, and type the 4-digit PIN shown on the TV. You only have to do this once.
 
-**Compatibility:** HomePod / HomePod mini and most AirPlay 2 speakers that accept HomeKit transient pairing work. Some speakers (e.g. Sonos) need Apple's MFi hardware chip for AirPlay. They're shown as "not supported" and can't be ticked. The AirPlay receiver built into macOS currently rejects this sender's pairing. A stereo-paired HomePod set can't be targeted as individual halves. See [airplay2-rs](https://github.com/lmcgartland/airplay2-rs) for the current device list.
+**Compatibility:** HomePod / HomePod mini and most AirPlay 2 speakers that accept HomeKit transient pairing work. That includes speakers that advertise Apple's MFi authentication, as long as they also offer transient pairing: a Sonos Move has been tested on its own, but not yet in a group with HomePods. Speakers with no pairing method we can use are shown as "Not supported" and can't be ticked. The AirPlay receiver built into macOS currently rejects this sender's pairing. A stereo-paired HomePod set can't be targeted as individual halves. See [airplay2-rs](https://github.com/lmcgartland/airplay2-rs) for the current device list.
 
 **Latency:** Expect about 1–2 seconds from stylus to speaker. That's normal for AirPlay.
 
@@ -1871,7 +1871,7 @@ This project has been tested extensively on Raspberry Pi 4 with an Audio Technic
 ## ❓ FAQ
 
 **Q: Which AirPlay speakers work?**  
-A: HomePod and HomePod mini, plus speakers and TVs that accept HomeKit transient pairing. Apple TV works after a one-time PIN pairing on the web page. Speakers that need Apple's MFi authentication chip (some Sonos models, for example) can't work with an open-source sender. They're marked "not supported" in the speaker list.
+A: HomePod and HomePod mini, plus speakers and TVs that accept HomeKit transient pairing. Apple TV works after a one-time PIN pairing on the web page. A Sonos Move works on its own; grouping it with HomePods is untested. Speakers that offer no pairing method we can use are marked "Not supported" in the speaker list.
 
 **Q: Do I still need VLC?**  
 A: No. AirPlay goes straight from the Pi to your speakers. The HTTP stream is still there if you want it.

@@ -258,6 +258,14 @@ async fn library_scan(browser: &Arc<ServiceBrowser>) -> airplay_core::Result<Vec
         .expect("speaker scan panicked")
 }
 
+/// Whether we can pair with a speaker. The library calls any speaker that
+/// advertises Apple's MFi authentication "MfiRequired", but there it's the
+/// speaker that proves itself to the sender, and speakers don't insist on it:
+/// a Sonos Move plays with plain transient pairing.
+fn can_pair(auth: AuthMethod, transient_pairing: bool) -> bool {
+    transient_pairing || !matches!(auth, AuthMethod::MfiRequired)
+}
+
 fn matches_target(device: &Device, target: &str) -> bool {
     device.name.eq_ignore_ascii_case(target)
         || device.id.to_mac_string().eq_ignore_ascii_case(target)
@@ -909,7 +917,7 @@ struct SpeakerInfo {
     address: Option<String>,
     selected: bool,
     supports_ptp: bool,
-    /// False if the speaker needs Apple MFi hardware auth, which this sender can't do.
+    /// False if the speaker offers no pairing method we can do (see `can_pair`).
     supported: bool,
     /// True if the speaker needs a one-time PIN pairing (e.g. Apple TV).
     needs_pin: bool,
@@ -954,7 +962,7 @@ async fn get_speakers(State(h): State<AirPlayHandle>, Query(q): Query<SpeakersQu
                         selected: targets.iter().any(|t| matches_target(d, t)),
                         address: d.addresses.iter().find(|a| a.is_ipv4()).map(|a| a.to_string()),
                         supports_ptp: d.supports_ptp(),
-                        supported: !matches!(d.auth_method(), AuthMethod::MfiRequired),
+                        supported: can_pair(d.auth_method(), d.features.supports_transient_pairing()),
                         needs_pin: d.requires_password || d.model.starts_with("AppleTV"),
                         paired: std::path::Path::new(&identity_file).exists(),
                         auth: format!("{:?}", d.auth_method()),
@@ -1122,6 +1130,15 @@ mod tests {
     fn target_list_parsing() {
         assert_eq!(parse_target_list(" Living Room, Kitchen ,,"), vec!["Living Room", "Kitchen"]);
         assert!(parse_target_list("").is_empty());
+    }
+
+    #[test]
+    fn mfi_speakers_with_transient_pairing_are_usable() {
+        // Low and high words as a Sonos Move advertises them
+        let sonos = airplay_core::features::Features::from_txt_value("0x445F8A00,0x1C340").unwrap();
+        assert_eq!(sonos.auth_method(), AuthMethod::MfiRequired);
+        assert!(can_pair(sonos.auth_method(), sonos.supports_transient_pairing()));
+        assert!(!can_pair(AuthMethod::MfiRequired, false));
     }
 
     #[test]
