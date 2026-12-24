@@ -473,7 +473,20 @@ function modelName(m) {
   if (/^(Mac|MacBook|iMac)/.test(m)) return "Mac";
   return m;
 }
-function names(list) {
+// Saved targets and connected speakers as people see them: both halves of a
+// stereo pair become the pair's name
+function shown(list) {
+  const out = [];
+  for (const t of list) {
+    const row = speakerRows().find((r) => r.pair && r.members.some((sp) => matches(t, sp)));
+    const whole = row && row.members.every((sp) => list.some((x) => matches(x, sp)));
+    const name = whole ? row.name : t;
+    if (!whole || !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+function names(all) {
+  const list = shown(all);
   if (list.length <= 2) return list.join(" + ");
   return list.slice(0, 2).join(", ") + " and " + (list.length - 2) + " more";
 }
@@ -482,7 +495,7 @@ function names(list) {
 function renderStatus() {
   const s = status; if (!s) return;
   let [label, tone] = PHASES[s.phase] || [s.phase, ""];
-  if (s.phase === "connecting" && s.targets.length > 2) label = "Connecting to " + s.targets.length + " speakers";
+  if (s.phase === "connecting" && s.targets.length > 2) label = "Connecting to " + names(s.targets);
   $("phase").textContent = label;
   $("dot").className = "dot " + tone;
   $("disc").classList.toggle("spinning", s.phase === "streaming");
@@ -548,6 +561,18 @@ function currentSelection() { return selection || (status ? status.targets.slice
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const matches = (t, sp) => same(t, sp.name) || same(t, sp.id);
 
+// One row per speaker, except that a stereo pair is a single row
+function speakerRows() {
+  const rows = [];
+  for (const sp of speakers) {
+    const pair = sp.stereo_pair;
+    const row = pair && rows.find((r) => r.pair === pair.id);
+    if (row) { row.members.push(sp); row.supported = row.supported && sp.supported; }
+    else rows.push({name: pair ? pair.name : sp.name, pair: pair && pair.id, members: [sp], supported: sp.supported});
+  }
+  return rows;
+}
+
 function renderSpeakers() {
   const ul = $("speakers");
   ul.textContent = "";
@@ -556,41 +581,47 @@ function renderSpeakers() {
   // The speakers in use first (ordered by what's saved, so rows don't jump
   // while you tap), then the others A to Z, then ones we can't stream to
   const saved = status ? status.targets : [];
-  const rank = (sp) => { const i = saved.findIndex((t) => matches(t, sp)); return i < 0 ? 1e3 : i; };
-  const sorted = speakers.slice().sort((a, b) =>
+  const inRow = (t, row) => row.members.some((sp) => matches(t, sp));
+  const rank = (row) => { const i = saved.findIndex((t) => inRow(t, row)); return i < 0 ? 1e3 : i; };
+  const sorted = speakerRows().sort((a, b) =>
     (rank(a) - rank(b)) || (b.supported - a.supported) || a.name.localeCompare(b.name));
-  const usableCount = speakers.filter((s) => s.supported).length;
+  const usableCount = sorted.filter((r) => r.supported).length;
+  const picked = shown(sel).length;
   $("spkCount").textContent = speakers.length ? usableCount + " found" : "";
 
   if (!speakers.length && !missing.length) ul.append(el("li", "empty", "No AirPlay 2 speakers found"));
 
-  for (const sp of sorted) {
-    const idx = sel.findIndex((t) => matches(t, sp));
-    const on = idx >= 0;
-    const usable = sp.supported || on;
+  for (const row of sorted) {
+    const sp = row.members[0];
+    const count = row.members.filter((m) => sel.some((t) => matches(t, m))).length;
+    const on = count === row.members.length;
+    const half = count > 0 && !on;  // only one of a stereo pair was picked
+    const first = sel.length > 0 && inRow(sel[0], row);
+    const usable = row.supported || count > 0;
     const li = el("li", "item pick" + (usable ? "" : " off"));
     li.setAttribute("role", "checkbox");
-    li.setAttribute("aria-checked", on);
+    li.setAttribute("aria-checked", half ? "mixed" : on);
     li.setAttribute("aria-disabled", !usable);
     li.tabIndex = usable ? 0 : -1;
 
     const check = el("span", "check");
     check.innerHTML = '<svg aria-hidden="true"><use href="#i-check"/></svg>';
     const text = el("div", "item-text");
-    text.append(el("div", "item-name", sp.name));
-    const meta = sp.supported
-      ? [on && sel.length > 1 && idx === 0 ? "Keeps time" : null, modelName(sp.model)]
+    text.append(el("div", "item-name", row.name));
+    const meta = row.supported
+      ? [first && picked > 1 ? "Keeps time" : null, [modelName(sp.model), row.pair ? "stereo pair" : null].filter(Boolean).join(" "),
+         half ? "Only one side picked" : null]
       : ["Not supported"];
     text.append(el("div", "item-meta", meta.filter(Boolean).join(" · ")));
     li.append(check, text);
 
-    if (sp.needs_pin && sp.supported) li.append(pairControls(sp));
+    if (!row.pair && sp.needs_pin && sp.supported) li.append(pairControls(sp));
 
     if (usable) {
       const toggle = (e) => {
         if (e.target.closest(".item-actions")) return;
-        const next = currentSelection().filter((t) => !matches(t, sp));
-        if (!on) next.push(sp.name);
+        const next = currentSelection().filter((t) => !inRow(t, row));
+        if (!on) next.push(...row.members.map((m) => m.name));
         selection = next;
         renderSpeakers();
       };
@@ -620,7 +651,7 @@ function renderApplyBar() {
   $("applybar").classList.toggle("show", changed);
   document.body.classList.toggle("applying", changed);
   if (!changed) return;
-  const n = selection.length;
+  const n = shown(selection).length;
   $("applyLabel").textContent = n ? n + (n === 1 ? " speaker" : " speakers") + " picked" : "No speakers picked";
   $("save").disabled = !n;
 }
@@ -679,7 +710,7 @@ async function refreshStatus() {
 // The server remembers the last list; `search` makes it look again.
 async function refreshSpeakers(search) {
   $("refresh").disabled = true;
-  try { speakers = await api("/api/airplay/speakers" + (search ? "?refresh=true" : "")); renderSpeakers(); }
+  try { speakers = await api("/api/airplay/speakers" + (search ? "?refresh=true" : "")); renderSpeakers(); renderStatus(); }
   catch (e) { $("speakers").textContent = ""; $("speakers").append(el("li", "empty err", e.message)); }
   finally { $("refresh").disabled = false; }
 }

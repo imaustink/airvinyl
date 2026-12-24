@@ -20,7 +20,7 @@ Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 ## ✨ Features
 
 - 🛜 **Direct AirPlay 2 output** - Streams to HomePods and other AirPlay 2 speakers using [airplay2-rs](https://github.com/lmcgartland/airplay2-rs). No VLC or Apple device in between.
-- 🏠 **Multi-room sync** - Pick several speakers and they play in sync (PTP timing)
+- 🏠 **Multi-room sync** - Pick several speakers and they play in sync (PTP timing). A HomePod stereo pair shows up as one speaker.
 - 🎶 **Needle-drop auto-start** - Starts streaming when music starts, releases the speakers after the record goes quiet
 - ⏯️ **Speaker controls** - Pausing from the HomePod / Control Center pauses the stream; play resumes it
 - 🎛️ **Web control page** - Pair your turntable, pick speakers, set volume, pair an Apple TV, and watch the input level at `http://airvinyl.local/`
@@ -623,7 +623,7 @@ sudo systemctl status turntable-server
 
 **Apple TV:** Tick it, press **Pair**, and type the 4-digit PIN shown on the TV. You only have to do this once.
 
-**Compatibility:** HomePod / HomePod mini and most AirPlay 2 speakers that accept HomeKit transient pairing work. That includes speakers that advertise Apple's MFi authentication, as long as they also offer transient pairing: a Sonos Move has been tested on its own, but not yet in a group with HomePods. Speakers with no pairing method we can use are shown as "Not supported" and can't be ticked. The AirPlay receiver built into macOS currently rejects this sender's pairing. A stereo-paired HomePod set can't be targeted as individual halves. See [airplay2-rs](https://github.com/lmcgartland/airplay2-rs) for the current device list.
+**Compatibility:** HomePod / HomePod mini and most AirPlay 2 speakers that accept HomeKit transient pairing work. That includes speakers that advertise Apple's MFi authentication, as long as they also offer transient pairing: a Sonos Move has been tested on its own, but not yet in a group with HomePods. Speakers with no pairing method we can use are shown as "Not supported" and can't be ticked. The AirPlay receiver built into macOS currently rejects this sender's pairing. The control page shows a stereo-paired HomePod set as one speaker and always picks both halves. See [airplay2-rs](https://github.com/lmcgartland/airplay2-rs) for the current device list.
 
 **Latency:** Expect about 1–2 seconds from stylus to speaker. That's normal for AirPlay.
 

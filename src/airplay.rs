@@ -923,6 +923,43 @@ struct SpeakerInfo {
     needs_pin: bool,
     paired: bool,
     auth: String,
+    /// The stereo pair this speaker is half of, if both halves are around.
+    stereo_pair: Option<StereoPair>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct StereoPair {
+    /// Apple's id for the pair, the same on both halves.
+    id: String,
+    name: String,
+}
+
+/// Work out stereo pairs. HomePods in one advertise the same `tsid` ("tight
+/// sync" id). Takes each speaker's id and name, and returns its pair, in order.
+fn stereo_pairs(speakers: &[(Option<String>, &str)]) -> Vec<Option<StereoPair>> {
+    speakers
+        .iter()
+        .map(|(id, _)| {
+            let id = id.as_ref()?;
+            let halves: Vec<&str> =
+                speakers.iter().filter(|(i, _)| i.as_ref() == Some(id)).map(|(_, n)| *n).collect();
+            let [a, b] = halves[..] else { return None };
+            Some(StereoPair { id: id.clone(), name: pair_name(a, b) })
+        })
+        .collect()
+}
+
+/// The words both names start with: "Living Room" + "Living Room (2)" is
+/// "Living Room". The advertised group name isn't used because it changes: it's
+/// "Home Theater" for a pair linked to an Apple TV.
+fn pair_name(a: &str, b: &str) -> String {
+    let common: Vec<&str> = a
+        .split_whitespace()
+        .zip(b.split_whitespace())
+        .take_while(|(x, y)| x == y)
+        .map(|(x, _)| x)
+        .collect();
+    if common.is_empty() { format!("{a} + {b}") } else { common.join(" ") }
 }
 
 fn api_error(status: StatusCode, message: impl Into<String>) -> Response {
@@ -952,9 +989,14 @@ async fn get_speakers(State(h): State<AirPlayHandle>, Query(q): Query<SpeakersQu
     };
     match found {
         Ok(devices) => {
+            let ids: Vec<_> = devices
+                .iter()
+                .map(|d| (d.tight_sync_id.map(|id| id.to_string()), d.name.as_str()))
+                .collect();
             let speakers: Vec<SpeakerInfo> = devices
                 .iter()
-                .map(|d| {
+                .zip(stereo_pairs(&ids))
+                .map(|(d, stereo_pair)| {
                     let id = d.id.to_mac_string();
                     let identity_file =
                         format!(".airplay_sender_identity_{}.json", id.replace(':', "").to_lowercase());
@@ -969,6 +1011,7 @@ async fn get_speakers(State(h): State<AirPlayHandle>, Query(q): Query<SpeakersQu
                         model: d.model.clone(),
                         name: d.name.clone(),
                         id,
+                        stereo_pair,
                     }
                 })
                 .collect();
@@ -1130,6 +1173,26 @@ mod tests {
     fn target_list_parsing() {
         assert_eq!(parse_target_list(" Living Room, Kitchen ,,"), vec!["Living Room", "Kitchen"]);
         assert!(parse_target_list("").is_empty());
+    }
+
+    #[test]
+    fn stereo_pairs_share_an_id() {
+        let id = |s: &str| Some(s.to_string());
+        let pairs = stereo_pairs(&[
+            (id("A"), "Living Room"),
+            (None, "Kitchen"),
+            (id("A"), "Living Room (2)"),
+            (id("B"), "Garage Left HomePod"),
+            (id("C"), "Office"), // the other half is off the network
+            (id("B"), "Garage Right HomePod"),
+        ]);
+        let names: Vec<_> = pairs.iter().map(|p| p.as_ref().map(|p| p.name.as_str())).collect();
+        assert_eq!(
+            names,
+            [Some("Living Room"), None, Some("Living Room"), Some("Garage"), None, Some("Garage")]
+        );
+        assert_eq!(pairs[0], pairs[2]);
+        assert_eq!(pair_name("Left", "Right"), "Left + Right");
     }
 
     #[test]
