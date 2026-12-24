@@ -84,8 +84,8 @@ impl Config {
             idle_timeout: Duration::from_secs(env_or("AIRPLAY_IDLE_TIMEOUT_SECS", 90)),
             rearm_gap: Duration::from_secs(env_or("AIRPLAY_REARM_SECS", 10)),
             silence_dbfs: env_or("AIRPLAY_SILENCE_DBFS", -55.0),
-            title: std::env::var("AIRPLAY_TITLE").unwrap_or_else(|_| "Vinyl".into()),
-            artist: std::env::var("AIRPLAY_ARTIST").unwrap_or_else(|_| "airvinyl".into()),
+            title: std::env::var("AIRPLAY_TITLE").unwrap_or_else(|_| "AirVinyl".into()),
+            artist: std::env::var("AIRPLAY_ARTIST").unwrap_or_else(|_| "Bluetooth audio".into()),
             settings_path: std::env::var("AIRVINYL_SETTINGS")
                 .unwrap_or_else(|_| "airvinyl-settings.json".into())
                 .into(),
@@ -566,7 +566,7 @@ impl Supervisor {
                     self.last_error = None;
                     self.set_phase(
                         Phase::StandingBy,
-                        Some("Stopped. Lift and drop the needle, or press Play, to resume.".into()),
+                        Some("Stopped. Pause the music for a moment and start it again, or press Play, to resume.".into()),
                     );
                 }
             }

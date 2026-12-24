@@ -12,7 +12,7 @@ macro_rules! logo {
 const MANIFEST: &str = r##"{
   "name": "airvinyl",
   "short_name": "airvinyl",
-  "description": "Turntable to AirPlay",
+  "description": "Bluetooth to AirPlay",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#141312",

@@ -445,7 +445,7 @@ impl Bluetooth {
                 match timed(30, dev.call::<_, _, ()>("Connect", &())).await {
                     Ok(()) => Ok(format!("Paired and connected {address}")),
                     Err(e) => Ok(format!(
-                        "Paired {address}, but it didn't connect yet ({e}). Turn the turntable off and on to connect."
+                        "Paired {address}, but it didn't connect yet ({e}). Turn the device off and on, or connect from its Bluetooth menu."
                     )),
                 }
             }

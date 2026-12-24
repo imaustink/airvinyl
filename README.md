@@ -1,10 +1,14 @@
 <p align="center">
-  <img src="assets/logo/airvinyl-icon-rounded.svg" alt="airvinyl logo: a record with a slice of its grooves lifting off as pixelated waves" width="160">
+  <img src="assets/logo/airvinyl-icon-rounded.svg" alt="AirVinyl logo: a record with a slice of its grooves lifting off as pixelated waves" width="160">
 </p>
 
-# airvinyl: Bluetooth Turntable → AirPlay 2
+# AirVinyl: Bluetooth → AirPlay 2 Proxy
 
-Turn a Raspberry Pi into a Bluetooth audio receiver that plays straight to your **AirPlay 2 speakers** (HomePod, HomePod mini, AirPlay 2 TVs and speakers), in sync across rooms. Drop the needle and the music starts on your speakers. Lift it and they're released. You don't need a phone or anything else in the middle.
+AirVinyl turns a Raspberry Pi into a bridge between Bluetooth and AirPlay. Anything that can play to a Bluetooth speaker (a turntable, an Android phone, a Windows PC, an old MP3 player) can play to your **AirPlay 2 speakers** instead: HomePods, AirPlay 2 TVs and more, in sync across rooms.
+
+Pair your device with the Pi once and pick your speakers on a web page. When music starts, the speakers start. When it goes quiet, they're released. The device doesn't need to support AirPlay or be on your Wi-Fi.
+
+It started as a way to play a Bluetooth turntable through HomePods, which is where the name and the record come from. Nothing in it is specific to turntables.
 
 Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 
@@ -19,11 +23,11 @@ Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 
 - 🛜 **Direct AirPlay 2 output** - Streams to HomePods and other AirPlay 2 speakers using [airplay2-rs](https://github.com/lmcgartland/airplay2-rs). No phone or Mac in between.
 - 🏠 **Multi-room sync** - Pick several speakers and they play in sync (PTP timing). A HomePod stereo pair shows up as one speaker.
-- 🎶 **Needle-drop auto-start** - Starts streaming when music starts, releases the speakers after the record goes quiet
+- 🎶 **Automatic start and stop** - Starts streaming when music starts, releases the speakers after it goes quiet
 - ⏯️ **Speaker controls** - Pausing from the HomePod / Control Center pauses the stream; play resumes it
-- 🎛️ **Web control page** - Pair your turntable, pick speakers, set volume, pair an Apple TV, and watch the input level at `http://airvinyl.local/`
-- 🔵 **Bluetooth pairing from the browser** - Scan, pair, connect and forget turntables without SSH. Audio follows whichever paired turntable is connected.
-- 🎧 **Universal Bluetooth Receiver** - Pi becomes a Bluetooth audio sink that ANY A2DP device can connect to
+- 🎛️ **Web control page** - Pair your devices, pick speakers, set volume, pair an Apple TV, and watch the input level at `http://airvinyl.local/`
+- 🔵 **Bluetooth pairing from the browser** - Scan, pair, connect and forget devices without SSH. Audio follows whichever paired device is connected.
+- 🎧 **Any Bluetooth source** - The Pi looks like a Bluetooth speaker, so any device that plays Bluetooth audio (A2DP) can connect
 - 🚀 **Rust Performance** - Async I/O and a real-time audio thread, light enough for a Pi Zero 2 W
 - 💪 **Memory Efficient** - ~5-10MB RAM usage (vs ~50MB in Python)
 - ✅ **Production Ready** - Systemd service, automatic reconnection, comprehensive error handling
@@ -32,14 +36,19 @@ Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 
 ## 🎯 What This Does
 
-**The Problem:** You have a Bluetooth turntable (or phone, speaker, etc.) and want to play the audio throughout your home on multiple devices - but Bluetooth is limited to one connection at a time.
+**The Problem:** AirPlay speakers like the HomePod don't accept Bluetooth audio, and plenty of things that play music can't use AirPlay: turntables, Android phones, Windows PCs, older players.
 
-**The Solution:** This project turns your Raspberry Pi into a **Bluetooth audio receiver** that:
+**The Solution:** AirVinyl runs on a Raspberry Pi and passes audio from one to the other. It:
 1. Appears as "airvinyl" (or your chosen name) when you scan for Bluetooth devices
-2. Accepts audio from your turntable/device via Bluetooth A2DP
-3. Sends it straight to the AirPlay 2 speakers you picked, starting when the needle drops
+2. Accepts audio from your device over Bluetooth (A2DP)
+3. Sends it straight to the AirPlay 2 speakers you picked, starting when the music does
 
-**Real-world example:** Connect your AT-TT turntable to the Pi via Bluetooth, pick the living room and kitchen HomePods, and drop the needle. Both rooms play in sync.
+**Some examples:**
+- Drop the needle on a Bluetooth turntable and hear the record in the living room and kitchen, in sync.
+- Play from an Android phone or a Windows PC to HomePods.
+- Give an older Bluetooth player whole-home audio.
+
+**Good to know:** AirPlay adds a delay of about 1–2 seconds. That's fine for music, but not for video or games. Only one device can play at a time.
 
 ## 📋 Requirements
 
@@ -50,7 +59,7 @@ Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 - **MicroSD Card** - 8GB minimum, 16GB+ recommended (Class 10 or UHS-I)
 - **Power Supply** - Official Raspberry Pi USB-C power supply (5V 3A for Pi 4)
 - **Network** - Ethernet cable OR WiFi
-- **Bluetooth Device** - Any A2DP-capable audio source (turntable, phone, speaker)
+- **Bluetooth Device** - Any A2DP-capable audio source (turntable, phone, computer)
 
 ### Software
 - Raspberry Pi OS Lite (64-bit) - Debian 13 "Trixie" or Debian 12 "Bookworm"
@@ -82,9 +91,10 @@ sudo hciconfig hci0 class 0x200414
 sudo systemctl enable --now turntable-server
 
 # 5. Open http://airvinyl.local/
-#    Turntable: put it in pairing mode, press Scan, then Pair
+#    Source:    put your device in pairing mode, press Scan, then Pair
+#               (or pick "airvinyl" from the device's own Bluetooth menu)
 #    Speakers:  tick your AirPlay speakers and save
-#    Drop the needle — the speakers start playing.
+#    Play something. The speakers start by themselves.
 ```
 
 Detailed step-by-step guide below ↓
@@ -355,7 +365,7 @@ sudo systemctl status bt-agent
 
 ### Step 7: Pair Your Bluetooth Device
 
-> **Easier way:** once the server is running (Step 9), open `http://airvinyl.local/`, put the turntable in pairing mode and use **Scan** → **Pair** in the Turntable card. It pairs, trusts and connects the device for you, and lets you connect, disconnect or forget it later. The manual steps below still work and are useful for troubleshooting.
+> **Easier way:** once the server is running (Step 9), open `http://airvinyl.local/`, put your device in pairing mode and use **Scan** → **Pair** in the Source card. It pairs, trusts and connects the device for you, and lets you connect, disconnect or forget it later. The manual steps below still work and are useful for troubleshooting.
 
 **Important:** The device connects **TO** the Pi (not the other way around). The Pi is now a Bluetooth audio receiver.
 
@@ -495,7 +505,7 @@ Download from GitHub Releases page (coming soon).
 # Create systemd service
 sudo tee /etc/systemd/system/turntable-server.service > /dev/null << 'EOF'
 [Unit]
-Description=airvinyl: Bluetooth turntable to AirPlay 2 and HTTP
+Description=AirVinyl: Bluetooth to AirPlay 2
 After=network-online.target bluealsa.service bluetooth.target
 Wants=network-online.target bluealsa.service
 
@@ -503,7 +513,7 @@ Wants=network-online.target bluealsa.service
 Type=simple
 User=pi
 WorkingDirectory=/home/pi
-# Optional: prefer this turntable when several paired sources are connected
+# Optional: prefer this device when several paired sources are connected
 # Environment="BLUETOOTH_MAC=AA:BB:CC:DD:EE:FF"
 # Optional: speakers to use before you pick them on the web page
 # Environment="AIRPLAY_TARGETS=Living Room,Kitchen"
@@ -533,7 +543,7 @@ sudo systemctl status turntable-server
 ```
 
 **Service configuration notes:**
-- `BLUETOOTH_MAC` - Optional. Audio comes from whichever paired turntable is connected; set this only to prefer one device when several sources are connected at once
+- `BLUETOOTH_MAC` - Optional. Audio comes from whichever paired device is connected; set this only to prefer one device when several sources are connected at once
 - `User=pi` - Change to your username if different
 - `Nice=-10` - Higher priority for audio processing
 - `AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_SYS_NICE` - Lets a non-root user bind port 80 and the PTP ports 319/320 (multi-room sync), and run the AirPlay sender thread at real-time priority
@@ -546,25 +556,25 @@ sudo systemctl status turntable-server
 
 1. Open **http://airvinyl.local/** on any phone or computer on your network.
 2. Wait for the speaker list to load (a few seconds), tick one or more speakers, and press **Use selected speakers**.
-   - One speaker: streams directly, with "Vinyl" shown as Now Playing and pause/play from the speaker.
+   - One speaker: streams directly, with "AirVinyl" shown as Now Playing and pause/play from the speaker.
    - Several speakers: they play as a synced group. The first one you tick leads the sync.
-3. Drop the needle. Within a couple of seconds the status changes to **Playing** and the speakers start.
+3. Play something on your Bluetooth device. Within a couple of seconds the status changes to **Playing** and the speakers start.
 
 **What happens automatically:**
 
 | Situation | What airvinyl does |
 |---|---|
 | Music starts (input above `AIRPLAY_SILENCE_DBFS`) | Connects to your speakers and starts streaming |
-| Record quiet for `AIRPLAY_IDLE_TIMEOUT_SECS` (default 90 s) | Disconnects so the speakers are free for other things. Flipping the record doesn't take that long, so it keeps playing between sides. |
+| Quiet for `AIRPLAY_IDLE_TIMEOUT_SECS` (default 90 s) | Disconnects so the speakers are free for other things. The default is long enough to flip a record without disconnecting. |
 | You pause on the HomePod / Control Center | Pauses the stream; press play to resume |
-| Someone else AirPlays to the speaker | Steps aside and waits for the needle to lift and drop again (or **Play** on the web page) before reconnecting |
+| Someone else AirPlays to the speaker | Steps aside and waits for the music to stop and start again (or **Play** on the web page) before reconnecting |
 | Speaker drops off Wi-Fi | Retries after 5 s, 10 s, 20 s, … up to 60 s |
 
 **Apple TV:** Tick it, press **Pair**, and type the 4-digit PIN shown on the TV. You only have to do this once.
 
 **Compatibility:** HomePod / HomePod mini and most AirPlay 2 speakers that accept HomeKit transient pairing work. That includes speakers that advertise Apple's MFi authentication, as long as they also offer transient pairing: a Sonos Move has been tested on its own, but not yet in a group with HomePods. Speakers with no pairing method we can use are shown as "Not supported" and can't be ticked. The AirPlay receiver built into macOS currently rejects this sender's pairing. The control page shows a stereo-paired HomePod set as one speaker and always picks both halves. See [airplay2-rs](https://github.com/lmcgartland/airplay2-rs) for the current device list.
 
-**Latency:** Expect about 1–2 seconds from stylus to speaker. That's normal for AirPlay.
+**Latency:** Expect about 1–2 seconds from your device to the speaker. That's normal for AirPlay.
 
 ---
 
@@ -693,7 +703,7 @@ sudo systemctl status bt-agent
 bluetoothctl info <YOUR_DEVICE_MAC> | grep -E "(Connected|Trusted)"
 # Both should show: yes
 
-# 5. Turntable LED is solid (not flashing) when connected
+# 5. Turntables: the Bluetooth LED is solid (not flashing) when connected
 
 # 6. Server is running
 sudo systemctl status turntable-server
@@ -701,7 +711,7 @@ sudo systemctl status turntable-server
 
 # 7. When playing music, audio stream appears
 bluealsa-cli list-pcms
-# Should show PCM device for your turntable when audio is playing
+# Should show PCM device for your source when audio is playing
 
 # 8. Performance optimizations applied
 cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor | sort -u
@@ -715,9 +725,9 @@ cat /proc/sys/net/core/rmem_max
 
 ---
 
-### Step 13: Play a Record
+### Step 13: Play Something
 
-Open `http://airvinyl.local/`, check that your turntable says "Connected" and that at least one speaker is ticked, then drop the needle. The page changes to "Playing" and the speakers start within a couple of seconds.
+Open `http://airvinyl.local/`, check that your device says "Connected" and that at least one speaker is ticked, then start some music. The page changes to "Playing" and the speakers start within a couple of seconds.
 
 ---
 
@@ -912,7 +922,7 @@ All bodies are JSON. Changes are saved to `airvinyl-settings.json`.
 | `POST /api/airplay/volume` | `{"volume": 0.4}` or `{"volume": null}` | Volume 0–1 applied when streaming. `null` leaves the speakers' volume alone. |
 | `POST /api/airplay/enabled` | `{"enabled": false}` | Turn AirPlay output off/on |
 | `POST /api/airplay/play` | | Start now, even without signal, or resume after a pause |
-| `POST /api/airplay/stop` | | Stop and stand by until the next needle drop |
+| `POST /api/airplay/stop` | | Stop and stand by until music stops and starts again |
 | `POST /api/airplay/pair/start` | `{"speaker": "Bedroom Apple TV"}` | Show a pairing PIN on an Apple TV |
 | `POST /api/airplay/pair/finish` | `{"speaker": "...", "pin": "1234"}` | Finish pairing and save the key |
 
@@ -924,7 +934,7 @@ All bodies are JSON. Changes are saved to `airvinyl-settings.json`.
 | `POST /api/bluetooth/scan` | `{"seconds": 30}` | Look for Classic Bluetooth devices (5–300 s) |
 | `POST /api/bluetooth/scan/stop` | | Stop looking |
 | `POST /api/bluetooth/device` | `{"address": "AA:BB:CC:DD:EE:FF", "action": "pair"}` | `pair` (pair, trust and connect), `connect`, `disconnect` or `forget`. Runs in the background; poll status for the result. |
-| `POST /api/bluetooth/discoverable` | `{"on": true}` | Let turntables find the Pi on their own |
+| `POST /api/bluetooth/discoverable` | `{"on": true}` | Let other devices find the Pi and connect to it |
 
 ```bash
 curl -s http://airvinyl.local/api/airplay/status | jq
@@ -956,9 +966,9 @@ sudo nano /etc/systemd/system/turntable-server.service
 | `AIRPLAY_TARGETS` | *(none)* | Comma-separated speaker names or device IDs. Only used until you save a choice on the web page. |
 | `AIRPLAY_SILENCE_DBFS` | `-55` | Input level that counts as "music playing" |
 | `AIRPLAY_IDLE_TIMEOUT_SECS` | `90` | Quiet time before the speakers are released |
-| `AIRPLAY_REARM_SECS` | `10` | After stepping aside, a quiet gap this long re-arms needle-drop auto-start |
+| `AIRPLAY_REARM_SECS` | `10` | After stepping aside, a quiet gap this long re-arms automatic start |
 | `AIRPLAY_RENDER_DELAY_MS` | `500` | Extra buffering at the speaker for Wi-Fi hiccups |
-| `AIRPLAY_TITLE` / `AIRPLAY_ARTIST` | `Vinyl` / `airvinyl` | Now Playing text (single speaker) |
+| `AIRPLAY_TITLE` / `AIRPLAY_ARTIST` | `AirVinyl` / `Bluetooth audio` | Now Playing text (single speaker) |
 | `AIRPLAY_DISABLED` | | `1` to turn off AirPlay output |
 | `AIRVINYL_SETTINGS` | `airvinyl-settings.json` | Where web-page choices are saved |
 | `BLUEALSA_CLI` | auto | `bluealsa-cli` or `bluealsactl` |
@@ -1003,7 +1013,7 @@ ssh pi@airvinyl.local "sudo systemctl restart turntable-server"
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  Bluetooth Device (Turntable, Phone, Speaker)               │
+│  Bluetooth Device (Turntable, Phone, Computer)              │
 │  Codec: SBC / aptX / AAC                                    │
 └───────────────────────┬─────────────────────────────────────┘
                         │ A2DP Connection
@@ -1020,7 +1030,7 @@ ssh pi@airvinyl.local "sudo systemctl restart turntable-server"
                         │ Raw PCM Data
 ┌───────────────────────▼─────────────────────────────────────┐
 │  PcmTap: S16/S24/S32 → i16 frames, level meter              │
-│  (needle-drop / needle-lift detection)                      │
+│  (detects music starting and stopping)                      │
 └───────────┬─────────────────────────────────────────────────┘
             │ LivePcmFrame (crossbeam channel)
 ┌───────────▼──────────────────────┐
@@ -1059,41 +1069,41 @@ ssh pi@airvinyl.local "sudo systemctl restart turntable-server"
 
 Understanding what happens during a successful connection:
 
-1. **Turntable enters pairing mode** - Broadcasts that it's an A2DP source looking for a sink
-2. **Pi is discoverable** - Turntable sees "airvinyl" (class 0x00200414) as available audio device
-3. **Turntable initiates connection** - Connects TO the Pi (not the other way around)
+1. **Device enters pairing mode** - Broadcasts that it's an A2DP source looking for a sink
+2. **Pi is discoverable** - The device sees "airvinyl" (class 0x00200414) as available audio device
+3. **Device initiates connection** - Connects TO the Pi (not the other way around)
 4. **BlueZ accepts connection** - Because Bluetooth class 0x00200414 is set (Audio/Video device)
-5. **Turntable queries SDP** - Asks "do you support A2DP sink service?"
+5. **The device queries SDP** - Asks "do you support A2DP sink service?"
 6. **BlueALSA responds** - "Yes, A2DP SBC sink available at /org/bluez/hci0/A2DP/SBC/sink/1"
 7. **Authentication** - bt-agent auto-accepts with NoInputNoOutput mode (no PIN required)
 8. **Trust check** - Connection succeeds because device was trusted beforehand
-9. **Connection established** - Turntable shows solid LED, Pi shows "Connected: yes"
-10. **Audio streaming begins** - BlueALSA creates PCM stream when turntable plays music
+9. **Connection established** - The device shows solid LED, Pi shows "Connected: yes"
+10. **Audio streaming begins** - BlueALSA creates PCM stream when the device plays music
 
 **Why previous connection attempts fail:**
-- **Without BlueALSA:** PipeWire/WirePlumber alone doesn't register A2DP profiles with BlueZ's SDP server. Turntable queries SDP and gets "0 services" response.
+- **Without BlueALSA:** PipeWire/WirePlumber alone doesn't register A2DP profiles with BlueZ's SDP server. The device queries SDP and gets "0 services" response.
 - **Without trust:** Authentication fails repeatedly, causing connection flapping (connect/disconnect loops).
-- **Without correct class:** Turntable doesn't recognize Pi as audio receiver (class 0x00000414 = generic computer, not audio device).
+- **Without correct class:** The device doesn't recognize Pi as audio receiver (class 0x00000414 = generic computer, not audio device).
 
 ### Bluetooth Connection Process (Technical Details)
 
 Understanding what happens during a successful connection:
 
-1. **Turntable enters pairing mode** - Broadcasts that it's an A2DP source looking for a sink
-2. **Pi is discoverable** - Turntable sees "airvinyl" (class 0x00200414) as available audio device
-3. **Turntable initiates connection** - Connects TO the Pi (not the other way around)
+1. **Device enters pairing mode** - Broadcasts that it's an A2DP source looking for a sink
+2. **Pi is discoverable** - The device sees "airvinyl" (class 0x00200414) as available audio device
+3. **Device initiates connection** - Connects TO the Pi (not the other way around)
 4. **BlueZ accepts connection** - Because Bluetooth class 0x00200414 is set (Audio/Video device)
-5. **Turntable queries SDP** - Asks "do you support A2DP sink service?"
+5. **The device queries SDP** - Asks "do you support A2DP sink service?"
 6. **BlueALSA responds** - "Yes, A2DP SBC sink available at /org/bluez/hci0/A2DP/SBC/sink/1"
 7. **Authentication** - bt-agent auto-accepts with NoInputNoOutput mode (no PIN required)
 8. **Trust check** - Connection succeeds because device was trusted beforehand
-9. **Connection established** - Turntable shows solid LED, Pi shows "Connected: yes"
-10. **Audio streaming begins** - BlueALSA creates PCM stream when turntable plays music
+9. **Connection established** - The device shows solid LED, Pi shows "Connected: yes"
+10. **Audio streaming begins** - BlueALSA creates PCM stream when the device plays music
 
 **Why previous attempts failed:**
-- **Without BlueALSA:** PipeWire/WirePlumber alone doesn't register A2DP profiles with BlueZ's SDP server. Turntable queries SDP and gets "0 services" response.
+- **Without BlueALSA:** PipeWire/WirePlumber alone doesn't register A2DP profiles with BlueZ's SDP server. The device queries SDP and gets "0 services" response.
 - **Without trust:** Authentication fails repeatedly, causing connection flapping (connect/disconnect loops).
-- **Without correct class:** Turntable doesn't recognize Pi as audio receiver (class 0x00000414 = generic computer, not audio device).
+- **Without correct class:** The device doesn't recognize Pi as audio receiver (class 0x00000414 = generic computer, not audio device).
 
 ```bash
 # 1. FIRST: Verify Bluetooth class is correct (most common issue)
@@ -1124,7 +1134,7 @@ bluetoothctl show | grep -E "(Discoverable|Pairable|Class)"
 bluetoothctl devices
 bluetoothctl remove XX:XX:XX:XX:XX:XX
 
-# 5. Put your turntable in pairing mode and select "airvinyl" from its Bluetooth menu
+# 5. Put your device in pairing mode and select "airvinyl" from its Bluetooth menu
 # The Pi will automatically accept the pairing request
 
 # 6. CRITICAL: After pairing, TRUST the device
@@ -1141,7 +1151,7 @@ systemctl --user status pipewire pipewire-pulse
 # 2. Check if device is connected and trusted
 bluetoothctl info XX:XX:XX:XX:XX:XX | grep -E "Connected|Trusted"
 
-# 3. Start playing music on turntable
+# 3. Start playing music on your device
 
 # 4. Check server logs
 sudo journalctl -u turntable-server -f
@@ -1163,7 +1173,7 @@ bluetoothctl devices
 bluetoothctl info XX:XX:XX:XX:XX:XX | grep -E "Connected|Trusted"
 # Both should be "yes"
 
-# Make sure music is playing on the turntable
+# Make sure music is playing on your device
 # Then restart the server
 sudo systemctl restart turntable-server
 ```
@@ -1206,7 +1216,7 @@ These optimizations ensure real-time audio streaming with no power-saving interf
 # Create /etc/rc.local for CPU and USB optimizations
 sudo bash -c 'cat > /etc/rc.local' << 'EOF'
 #!/bin/bash
-# Performance optimizations for turntable streaming
+# Performance optimizations for audio streaming
 
 # Set CPU governor to performance mode (no throttling)
 echo performance | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor > /dev/null
@@ -1270,7 +1280,7 @@ cat /sys/bus/usb/devices/*/power/control | sort -u
 
 ### Runtime Configuration (No rebuild required)
 
-Pair and switch turntables from the web page. Audio comes from whichever paired source is connected. If you keep several connected at once, prefer one with the `BLUETOOTH_MAC` environment variable:
+Pair and switch devices from the web page. Audio comes from whichever paired source is connected. If you keep several connected at once, prefer one with the `BLUETOOTH_MAC` environment variable:
 
 ```bash
 # Edit the service file
@@ -1407,7 +1417,7 @@ BlueALSA PCM (/org/bluealsa/hci0/dev_XX_XX_XX_XX_XX_XX/a2dpsnk/source)
     ↓
 bluealsa-cli open (captures raw PCM)
     ↓
-PcmTap (level meter, needle-drop detection)
+PcmTap (level meter, music start/stop detection)
     ↓
 airplay2-rs (ALAC encode, encrypt, sync)
     ↓
@@ -1422,7 +1432,7 @@ AirPlay 2 speakers
 ### Performance Characteristics
 - **Memory Usage:** ~5-10MB (vs ~50MB Python)
 - **CPU Usage:** ~5-10% on Pi 4 (vs ~15-25% Python)
-- **Latency:** About 1–2 seconds from stylus to speaker, normal for AirPlay
+- **Latency:** About 1–2 seconds from your device to the speaker, normal for AirPlay
 
 ### System Requirements
 - **Hardware:** Raspberry Pi 4 (2GB+), Pi 3B+, Pi 5, or Pi Zero 2 W
@@ -1450,8 +1460,7 @@ airvinyl/
 │   └── config.example.json             # App configuration template
 ├── Cargo.toml                          # Rust dependencies
 ├── build.sh                            # Local Mac build script
-├── README.md                           # This file
-└── BLUETOOTH_SETUP.md                  # Detailed Bluetooth troubleshooting guide
+└── README.md                           # This file
 ```
 
 ---
@@ -1514,10 +1523,13 @@ A: PipeWire doesn't register A2DP profiles with BlueZ's SDP server. Devices quer
 A: Yes! Pair each one from the web page. The server plays whichever paired source is connected, or prefers one set via `BLUETOOTH_MAC`. However, only one device can stream at a time (Bluetooth limitation).
 
 **Q: What's the latency?**  
-A: About 1–2 seconds from stylus to speaker. That's normal for AirPlay.
+A: About 1–2 seconds from your device to the speaker. That's normal for AirPlay.
 
-**Q: Does this work with non-turntable devices?**  
-A: Absolutely! Any Bluetooth A2DP audio source works: phones, tablets, Bluetooth speakers in transmit mode, computers, etc.
+**Q: Do I need a turntable?**  
+A: No. Anything that can play to a Bluetooth speaker should work, since the Pi looks like one: phones, computers, tablets, music players. Most of our testing has been with an Audio Technica AT-TT turntable, so please open an issue if another device gives you trouble.
+
+**Q: Can I use it for video or games?**  
+A: Not really. The 1–2 second AirPlay delay puts the sound well behind the picture.
 
 ---
 
@@ -1527,8 +1539,7 @@ A: Absolutely! Any Bluetooth A2DP audio source works: phones, tablets, Bluetooth
 2. **Check Bluetooth class:** `bluetoothctl show | grep Class` → Must be `0x00200414`
 3. **Verify BlueALSA:** `bluealsa-cli status` → Should show "A2DP-sink : SBC"
 4. **Check logs:** `sudo journalctl -u turntable-server -f`
-5. **Read [BLUETOOTH_SETUP.md](BLUETOOTH_SETUP.md)** for detailed Bluetooth help
-6. **Open an issue** on GitHub with logs and configuration details
+5. **Open an issue** on GitHub with logs and configuration details
 
 ---
 

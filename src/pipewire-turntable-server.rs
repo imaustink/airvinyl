@@ -34,7 +34,7 @@ async fn audio_capture_task(tap: Arc<PcmTap>) {
             }
             Ok(Capture::NoSource) => {
                 if !waiting {
-                    info!("⏳ Waiting for a Bluetooth audio source (turn on or pair the turntable)");
+                    info!("⏳ Waiting for a Bluetooth audio source (turn on or pair a device)");
                     waiting = true;
                 }
                 tokio::time::sleep(Duration::from_secs(2)).await;
@@ -236,7 +236,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_level(true)
         .init();
 
-    info!("🎵 airvinyl: Bluetooth turntable → AirPlay 2");
+    info!("🎵 AirVinyl: Bluetooth → AirPlay 2");
     info!("============================================================");
 
     let airplay_config = airplay::Config::from_env();

@@ -327,7 +327,7 @@
             <div class="meter-fill" id="level"></div>
             <div class="meter-tick" id="tick"></div>
           </div>
-          <div class="meter-scale"><span id="tickLabel">needle drop</span></div>
+          <div class="meter-scale"><span id="tickLabel">starts here</span></div>
         </div>
 
         <div class="volume">
@@ -341,7 +341,7 @@
 
       <section class="card" aria-labelledby="bt-h">
         <div class="card-head">
-          <h2 id="bt-h">Turntable</h2>
+          <h2 id="bt-h">Source</h2>
           <div class="aside">
             <span id="scanText" class="num"></span>
             <button id="scan" class="btn small"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Scan</span></button>
@@ -353,7 +353,7 @@
           <span class="setting-text">Show all Bluetooth devices<span class="setting-hint" style="display:block" id="btHidden">Not just audio gear</span></span>
           <input id="btAll" class="switch" type="checkbox" role="switch">
         </label>
-        <div class="card-foot">To add one, put the turntable in Bluetooth pairing mode, then Scan and tap Pair. Many turntables can also find <span id="btName">airvinyl</span> by themselves while it's discoverable.</div>
+        <div class="card-foot">To add a turntable, phone or other player, put it in Bluetooth pairing mode, then Scan and tap Pair. Or pick <span id="btName">airvinyl</span> from its own Bluetooth menu while Discoverable is on.</div>
       </section>
     </div>
 
@@ -373,7 +373,7 @@
 
       <section class="card" aria-label="Settings">
         <label class="setting">
-          <span class="setting-text">AirPlay output<span class="setting-hint" style="display:block">Play to the speakers when the needle drops</span></span>
+          <span class="setting-text">AirPlay output<span class="setting-hint" style="display:block">Play to the speakers when music starts</span></span>
           <input id="enabled" class="switch" type="checkbox" role="switch">
         </label>
         <label class="setting">
@@ -381,7 +381,7 @@
           <input id="volControl" class="switch" type="checkbox" role="switch">
         </label>
         <label class="setting">
-          <span class="setting-text">Discoverable<span class="setting-hint" style="display:block">Lets a turntable find airvinyl by itself</span></span>
+          <span class="setting-text">Discoverable<span class="setting-hint" style="display:block">Lets other devices find and connect to AirVinyl</span></span>
           <input id="btDiscoverable" class="switch" type="checkbox" role="switch">
         </label>
       </section>
@@ -402,7 +402,7 @@
 const $ = (id) => document.getElementById(id);
 const PHASES = {
   disabled:    ["AirPlay is off", ""],
-  idle:        ["Waiting for the needle", ""],
+  idle:        ["Waiting for music", ""],
   connecting:  ["Connecting", "warn"],
   streaming:   ["Playing", "ok"],
   paused:      ["Paused", "warn"],
@@ -681,7 +681,7 @@ async function refreshStatus() {
     const targets = JSON.stringify(status.targets);
     if (!selection && targets !== drawnTargets) { drawnTargets = targets; renderSpeakers(); }
   } catch (e) {
-    $("phase").textContent = "Can't reach airvinyl";
+    $("phase").textContent = "Can't reach AirVinyl";
     $("dot").className = "dot err";
     $("disc").classList.remove("spinning");
   }
@@ -778,7 +778,7 @@ function renderBluetooth() {
 
 
   if (!s.devices.length) {
-    ul.append(el("li", "empty", s.scanning ? "Looking for Bluetooth audio devices" : "No turntable yet. Press Scan"));
+    ul.append(el("li", "empty", s.scanning ? "Looking for Bluetooth audio devices" : "Nothing paired yet. Press Scan"));
   }
   const busyAddr = s.busy && s.busy.address;
   for (const d of s.devices) {
