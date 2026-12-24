@@ -78,7 +78,6 @@
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; margin-bottom: 8px; }
   .brand { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; }
   .brand img { display: block; width: 32px; height: 32px; }
-  .brand-sub { color: var(--text-3); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
   @media (min-width: 900px) {
@@ -210,7 +209,6 @@
   .msg { overflow-wrap: anywhere; margin-top: 16px; padding: 12px 16px; border-radius: 10px; background: var(--sunken);
          color: var(--text-2); font-size: 14px; }
   .msg.err { color: var(--err); }
-  .stats { margin-top: 12px; font-size: 12px; color: var(--text-3); line-height: 1.6; }
 
   /* ---- Lists ------------------------------------------------------------ */
   .list { list-style: none; margin: 0; padding: 0 0 4px; }
@@ -311,7 +309,6 @@
 <div class="app">
   <header class="top">
     <span class="brand"><img src="/favicon.svg" alt="" width="32" height="32">airvinyl</span>
-    <span class="brand-sub" id="source">Turntable to AirPlay</span>
   </header>
 
   <div class="layout">
@@ -343,7 +340,6 @@
         </div>
 
         <div id="msg" class="msg" hidden></div>
-        <div id="stats" class="stats num" hidden></div>
       </section>
 
       <section class="card" aria-labelledby="bt-h">
@@ -356,6 +352,10 @@
         </div>
         <ul id="btDevices" class="list"><li class="empty">Loading</li></ul>
         <div id="btMsg" class="msg" style="margin: 0 20px 16px" hidden></div>
+        <label class="setting" id="btAllRow" hidden>
+          <span class="setting-text">Show all Bluetooth devices<span class="setting-hint" style="display:block" id="btHidden">Not just audio gear</span></span>
+          <input id="btAll" class="switch" type="checkbox" role="switch">
+        </label>
         <div class="card-foot">To add one, put the turntable in Bluetooth pairing mode, then Scan and tap Pair. Many turntables can also find <span id="btName">airvinyl</span> by themselves while it's discoverable.</div>
       </section>
     </div>
@@ -387,14 +387,8 @@
           <span class="setting-text">Discoverable<span class="setting-hint" style="display:block">Lets a turntable find airvinyl by itself</span></span>
           <input id="btDiscoverable" class="switch" type="checkbox" role="switch">
         </label>
-        <label class="setting">
-          <span class="setting-text">Show all Bluetooth devices<span class="setting-hint" style="display:block" id="btHidden">Not just audio gear</span></span>
-          <input id="btAll" class="switch" type="checkbox" role="switch">
-        </label>
         <div class="card-foot links">
           <a id="streamLink" href="/stream">HTTP stream</a>
-          <a href="/info">Buffer info</a>
-          <a href="/api/airplay/status">Status JSON</a>
         </div>
       </section>
     </div>
@@ -458,7 +452,6 @@ async function api(path, body) {
   return data;
 }
 
-const fmt = (n) => Number(n).toLocaleString();
 function dbToPct(db) { return Math.max(0, Math.min(100, (db + 70) / 70 * 100)); }
 // AirPlay reports hardware ids; show what people call the thing
 function modelName(m) {
@@ -470,8 +463,10 @@ function modelName(m) {
     "AppleTV11,1": "Apple TV 4K", "AppleTV14,1": "Apple TV 4K",
   };
   if (known[m]) return known[m];
+  if (m.startsWith("AudioAccessory")) return "HomePod";
+  if (m.startsWith("AppleTV")) return "Apple TV";
   if (/^(Mac|MacBook|iMac)/.test(m)) return "Mac";
-  return m;
+  return null;  // other makers use codes that mean nothing to people
 }
 // Saved targets and connected speakers as people see them: both halves of a
 // stereo pair become the pair's name
@@ -519,8 +514,8 @@ function renderStatus() {
   $("level").classList.toggle("live", s.signal_dbfs != null && s.signal_dbfs > s.silence_threshold_dbfs);
   $("tick").style.left = tick + "%";
   $("tickLabel").style.left = tick + "%";
-  let lvl = s.signal_dbfs == null ? "No signal" : s.signal_dbfs.toFixed(0) + " dBFS";
-  if (s.quiet_secs != null && s.quiet_secs > 3) lvl = "Quiet " + Math.round(s.quiet_secs) + " s · " + lvl;
+  const silent = s.signal_dbfs == null || s.signal_dbfs < -90;
+  const lvl = s.quiet_secs != null && s.quiet_secs > 3 ? "Quiet " + Math.round(s.quiet_secs) + " s" : silent ? "No signal" : "";
   $("levelText").textContent = lvl;
 
   let msg = s.last_error || s.note || "";
@@ -540,12 +535,6 @@ function renderStatus() {
     else { $("volText").textContent = "–"; $("volume").classList.add("unset"); }
   }
 
-  const h = s.stream;
-  $("stats").hidden = !h || s.phase !== "streaming";
-  if (h) {
-    $("stats").textContent = fmt(h.packets_sent) + " packets · " + fmt(h.underruns) + " underruns · " +
-      fmt(h.retransmits_requested) + " resent over Wi-Fi · " + fmt(s.frames_dropped) + " dropped";
-  }
   renderApplyBar();
 }
 
@@ -610,7 +599,8 @@ function renderSpeakers() {
       ? [[modelName(sp.model), row.pair ? "stereo pair" : null].filter(Boolean).join(" "),
          half ? "Only one side picked" : null]
       : ["Not supported"];
-    text.append(el("div", "item-meta", meta.filter(Boolean).join(" · ")));
+    const metaText = meta.filter(Boolean).join(" · ");
+    if (metaText) text.append(el("div", "item-meta", metaText));
     li.append(check, text);
 
     if (!row.pair && sp.needs_pin && sp.supported) li.append(pairControls(sp));
@@ -781,18 +771,17 @@ function renderBluetooth() {
   ul.textContent = "";
   if (!s.available) {
     ul.append(el("li", "empty err", s.error || "Bluetooth isn't available"));
-    $("scan").disabled = true; $("btDiscoverable").disabled = true;
+    $("scan").disabled = true; $("btDiscoverable").disabled = true; $("btAllRow").hidden = true;
     return;
   }
   $("scan").disabled = false; $("btDiscoverable").disabled = false;
   $("btName").textContent = s.adapter.name || "airvinyl";
   $("btDiscoverable").checked = s.adapter.discoverable;
+  $("btAllRow").hidden = !s.scanning && !$("btAll").checked;
   $("btHidden").textContent = s.hidden ? s.hidden + " hidden right now" : "Not just audio gear";
   $("scan").querySelector("span").textContent = s.scanning ? "Stop" : "Scan";
   $("scanText").textContent = s.scanning && s.scan_secs_left != null ? s.scan_secs_left + " s" : "";
 
-  const src = s.devices.find((d) => d.capturing);
-  $("source").textContent = src ? "Listening to " + btLabel(src) : "No turntable connected";
 
   if (!s.devices.length) {
     ul.append(el("li", "empty", s.scanning ? "Looking for Bluetooth audio devices" : "No turntable yet. Press Scan"));
@@ -803,12 +792,10 @@ function renderBluetooth() {
     const text = el("div", "item-text");
     text.append(el("div", "item-name", btLabel(d)));
     const meta = el("div", "item-meta");
-    const state = d.capturing ? "Receiving audio" : d.connected ? "Connected" : d.paired ? "Paired" : null;
+    const state = d.connected ? "Connected" : d.paired ? "Paired" : null;
     if (state) meta.append(el("span", d.connected ? "on" : "", state));
     const rest = [
       d.kind === "audio" ? "Audio" : null,
-      d.rssi != null && !d.connected ? d.rssi + " dBm" : null,
-      state ? null : d.address,
     ].filter(Boolean).join(" · ");
     if (rest) meta.append((state ? " · " : "") + rest);
     text.append(meta);
