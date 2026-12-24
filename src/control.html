@@ -247,6 +247,17 @@
   .setting:first-child { border-top: 0; }
   .setting-text { min-width: 0; }
   .setting-hint { font-size: 13px; color: var(--text-3); }
+  .setting label { display: block; cursor: pointer; }
+  .setting-title { display: flex; align-items: center; }
+  /* Drawn small, but with a finger-sized area to tap */
+  .info { width: 44px; height: 44px; margin: -12px 0 -12px -4px; padding: 0; border: 0; background: none; color: var(--text-3);
+          display: grid; place-items: center; cursor: pointer; }
+  .info svg { width: 18px; height: 18px; }
+  .info[aria-expanded=true] { color: var(--text); }
+  .setting-more { padding: 0 20px 16px; font-size: 13px; color: var(--text-2); }
+  .setting-more p { margin: 0 0 8px; }
+  .setting-more p:last-child { margin: 0; }
+  .setting-more b { font-weight: 500; color: var(--text); }
   .switch {
     -webkit-appearance: none; appearance: none; flex: none; margin: 0; cursor: pointer;
     position: relative; width: 48px; height: 28px; border-radius: 14px; background: var(--sunken);
@@ -296,6 +307,7 @@
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6a1.4 1.4 0 0 1-1 .4H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.8"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5"/><path d="M12 8h.01"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
 </svg>
 
@@ -347,7 +359,7 @@
           <span class="setting-text">Show all Bluetooth devices<span class="setting-hint" style="display:block" id="btHidden">Not just audio gear</span></span>
           <input id="btAll" class="switch" type="checkbox" role="switch">
         </label>
-        <div class="card-foot">To add a turntable, phone or other player, put it in Bluetooth pairing mode, then Scan and tap Pair. Or pick <span id="btName">airvinyl</span> from its own Bluetooth menu while Discoverable is on.</div>
+        <div class="card-foot">To add a turntable, phone or other player, put it in Bluetooth pairing mode, then Scan and tap Pair. Or turn on “Visible to new devices” and pick <span class="bt-name">airvinyl</span> in its Bluetooth menu.</div>
       </section>
     </div>
 
@@ -374,10 +386,21 @@
           <span class="setting-text">Set speaker volume<span class="setting-hint" style="display:block">Off leaves the volume to each speaker</span></span>
           <input id="volControl" class="switch" type="checkbox" role="switch">
         </label>
-        <label class="setting">
-          <span class="setting-text">Discoverable<span class="setting-hint" style="display:block">Lets other devices find and connect to AirVinyl</span></span>
+        <div class="setting">
+          <div class="setting-text">
+            <div class="setting-title">
+              <label for="btDiscoverable">Visible to new devices</label>
+              <button id="btInfo" class="info" type="button" aria-label="When to use this" aria-expanded="false" aria-controls="btMore"><svg aria-hidden="true"><use href="#i-info"/></svg></button>
+            </div>
+            <label for="btDiscoverable" class="setting-hint">Shows “<span class="bt-name">airvinyl</span>” in other devices' Bluetooth menus</label>
+          </div>
           <input id="btDiscoverable" class="switch" type="checkbox" role="switch">
-        </label>
+        </div>
+        <div id="btMore" class="setting-more" hidden>
+          <p><b>Turn it on</b> to connect a phone or computer, then pick “<span class="bt-name">airvinyl</span>” in its Bluetooth menu. Some turntables need it too, because they look for a speaker by themselves.</p>
+          <p><b>Leave it off</b> the rest of the time. Devices you've already paired still connect, and Scan still works.</p>
+          <p>While it's on, anyone nearby can connect and play to your speakers without a code.</p>
+        </div>
       </section>
     </div>
   </div>
@@ -762,7 +785,7 @@ function renderBluetooth() {
     return;
   }
   $("scan").disabled = false; $("btDiscoverable").disabled = false;
-  $("btName").textContent = s.adapter.name || "airvinyl";
+  document.querySelectorAll(".bt-name").forEach((n) => { n.textContent = s.adapter.name || "airvinyl"; });
   $("btDiscoverable").checked = s.adapter.discoverable;
   $("btAllRow").hidden = !s.scanning && !$("btAll").checked;
   $("btHidden").textContent = s.hidden ? s.hidden + " hidden right now" : "Not just audio gear";
@@ -820,6 +843,11 @@ $("scan").addEventListener("click", async () => {
   try { await api(stop ? "/api/bluetooth/scan/stop" : "/api/bluetooth/scan", stop ? {} : {seconds: 30}); }
   catch (e) { fail(e); }
   refreshBluetooth();
+});
+$("btInfo").addEventListener("click", () => {
+  const open = $("btMore").hidden;
+  $("btMore").hidden = !open;
+  $("btInfo").setAttribute("aria-expanded", open);
 });
 $("btDiscoverable").addEventListener("change", (e) =>
   api("/api/bluetooth/discoverable", {on: e.target.checked}).catch(fail).then(refreshBluetooth));
