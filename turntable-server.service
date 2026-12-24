@@ -1,5 +1,5 @@
 [Unit]
-Description=airvinyl: Bluetooth turntable to AirPlay 2 and HTTP
+Description=AirVinyl: Bluetooth to AirPlay 2
 After=network-online.target bluealsa.service bluetooth.target airvinyl-tuning.service
 Wants=network-online.target bluealsa.service
 
