@@ -10,6 +10,9 @@ Pair your device with the Pi once and pick your speakers on a web page. When mus
 
 It started as a way to play a Bluetooth turntable through HomePods, which is where the name and the record come from. Nothing in it is specific to turntables.
 
+> ### 🙌 Made possible by Lucas McGartland
+> AirVinyl exists because of [**airplay2-rs**](https://github.com/lmcgartland/airplay2-rs), the open-source AirPlay 2 sender by [**Lucas McGartland**](https://github.com/lmcgartland). When this project started, we couldn't find a working open-source way to send AirPlay 2 audio, so getting music to a HomePod meant putting VLC and an Apple device in the middle. Lucas's library handles the hard part: pairing, encryption, timing and multi-room sync. We couldn't have done this without that work. If you like AirVinyl, please go give [airplay2-rs](https://github.com/lmcgartland/airplay2-rs) a star.
+
 Built in **Rust** for maximum performance and reliability on Raspberry Pi.
 
 **Tested on:** Raspberry Pi 4 (4GB) with Raspberry Pi OS Lite (Debian 13 "Trixie")  
@@ -1500,10 +1503,13 @@ This project has been tested extensively on Raspberry Pi 4 with an Audio Technic
 
 ## 🙏 Acknowledgments
 
+**Above all, [Lucas McGartland](https://github.com/lmcgartland) and the [airplay2-rs contributors](https://github.com/lmcgartland/airplay2-rs/graphs/contributors)**, whose AirPlay 2 sender makes this whole project possible.
+
+Thanks also to:
+
 - [Rust Programming Language](https://www.rust-lang.org/) - For making systems programming accessible
 - [Tokio](https://tokio.rs/) - Async runtime excellence
 - [Axum](https://github.com/tokio-rs/axum) - Clean web framework
-- [airplay2-rs](https://github.com/lmcgartland/airplay2-rs) - Open-source AirPlay 2 sender in Rust
 - [BlueALSA Project](https://github.com/Arkq/bluez-alsa) - Essential A2DP support
 - [BlueZ](http://www.bluez.org/) - Linux Bluetooth stack
 - [Raspberry Pi Foundation](https://www.raspberrypi.org/) - Affordable, capable hardware
